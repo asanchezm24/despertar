@@ -14,7 +14,9 @@ export function unlockAudio(): void {
     if (!AC) return;
     ctx = new AC();
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  // Safari iOS puede dejarlo «interrupted» al bloquear el teléfono o cambiar de app.
+  const st = ctx.state as string;
+  if (st === 'suspended' || st === 'interrupted') ctx.resume().catch(() => { /* se reintenta en el siguiente gesto */ });
 }
 
 function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.08, slide = 0, delay = 0): void {

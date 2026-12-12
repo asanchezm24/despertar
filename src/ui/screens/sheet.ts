@@ -73,7 +73,7 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
       nextExam ? h('div', { class: 'hud-sub' }, `Examen a rango ${nextExam}: nivel ${RANK_EXAM_LEVEL[nextExam]}`) : null)),
     cls?.passiveText ? panel('Pasiva de clase', h('p', {}, cls.passiveText)) : null,
     aw ? panel(`👑 ${aw.title}`, h('p', {}, aw.passive)) : null,
-    panel('Stats', stats),
+    panel('Atributos', stats),
     panel('Combate', h('p', { class: 'note' }, `❤ ${d.maxHp} · ◆ ${d.maxMp}`), derivedGrid),
     panel('Afinidades', mastery),
     panel('Umbrales de atributos', perks),

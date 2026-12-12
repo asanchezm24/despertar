@@ -1,11 +1,12 @@
 import { toast } from '../system-window';
 import { h } from '../dom';
 import { systemWindow } from '../system-window';
-import { applyUpdate, hasUpdate, isIos, isStandalone } from '../../pwa';
+import { applyUpdate, hasUpdate, reloadIfPending, isIos, isStandalone } from '../../pwa';
 import type { App } from '../app';
 import { sfx } from '../audio';
 
 export function titleScreen(app: App): HTMLElement {
+  reloadIfPending();
   const hasRun = !!app.g && app.g.run.phase !== 'ended';
   const m = app.meta;
   const win = systemWindow({

@@ -11,13 +11,34 @@ export function hasUpdate(): boolean {
   return updateReady;
 }
 
+let reloadPending = false;
+const ASKED = 'despertar-update-asked';
+
 export function applyUpdate(): void {
+  sessionStorage.setItem(ASKED, '1');
   void updateSW?.(true);
 }
 
-export function setupPwa(onUpdate: () => void): void {
+/**
+ * Al activarse la versión nueva, solo recarga la pestaña que la pidió o una que esté en el
+ * menú. Las demás (p. ej. otra pestaña en mitad de un combate) recargan al volver al menú.
+ */
+export function reloadIfPending(): void {
+  if (reloadPending) window.location.reload();
+}
+
+export function setupPwa(onUpdate: () => void, inMenu: () => boolean): void {
   updateSW = registerSW({
     immediate: true,
+    onNeedReload() {
+      const asked = sessionStorage.getItem(ASKED) === '1';
+      sessionStorage.removeItem(ASKED);
+      if (asked || inMenu()) window.location.reload();
+      else {
+        reloadPending = true;
+        toast('Versión nueva instalada: se aplicará al volver al menú.');
+      }
+    },
     onOfflineReady() {
       toast('Sistema listo para jugar sin conexión.');
     },

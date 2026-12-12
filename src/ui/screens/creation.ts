@@ -181,7 +181,7 @@ export function creationScreen(app: App): HTMLElement {
       typeSpeed: app.meta.settings.textSpeed,
     }),
     h('div', { class: `rank-reveal rank-${p.rank}` }, p.rank),
-    panel('Stats iniciales', statRows),
+    panel('Atributos iniciales', statRows),
     btn('Comenzar', () => {
       draft = null;
       sfx.system();

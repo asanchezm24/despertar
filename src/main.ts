@@ -27,6 +27,6 @@ document.body.prepend(manaParticles());
 void requestPersistence();
 const game = new App(app);
 game.render();
-setupPwa(() => { if (game.view !== 'game') game.render(); });
+setupPwa(() => { if (game.view !== 'game') game.render(); }, () => game.view !== 'game');
 // Depuración desde la consola del navegador.
 (window as unknown as { despertar: App }).despertar = game;

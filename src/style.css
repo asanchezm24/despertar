@@ -719,6 +719,8 @@ button.chip { font: inherit; font-size: 0.85rem; cursor: pointer; }
 button.item-row:active, .item-row.selected { border-color: var(--line); background: rgba(63, 182, 255, 0.12); }
 .item-row.empty { opacity: 0.5; }
 .item-icon { font-size: 1.3rem; width: 28px; text-align: center; flex: none; }
+.ally-icon.has-img { padding: 0; overflow: hidden; line-height: 0; }
+.ally-icon.has-img img { width: 100%; height: 100%; object-fit: contain; }
 .item-icon.has-img { width: 34px; height: 34px; line-height: 0; }
 .item-icon.has-img img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
 .item-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -900,9 +902,19 @@ button, a, input, select { touch-action: manipulation; }
 .target-mark { font-size: 0.7rem; font-weight: 700; color: var(--danger); letter-spacing: 0.04em; }
 .target-hint { margin: 2px 0 0; font-size: 0.75rem; text-align: center; }
 .skill-cell { position: relative; display: flex; }
-.skill-cell .skill-btn { flex: 1; padding-right: 40px; width: 100%; }
+.skill-cell .skill-btn { flex: 1; padding-right: 46px; width: 100%; }
+.skill-info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* N3: solo maná y pestañas quedan fijos; la lista de ataques tiene su propio scroll
+   para no tapar a los enemigos en pantallas pequeñas (320×568). */
+.combat-actions-scroll { max-height: min(36vh, 260px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+@media (max-height: 640px) {
+  .combat-actions-scroll { max-height: 30vh; }
+  .combat-log { min-height: 64px; max-height: 96px; }
+  .combat-controls .tabs button { min-height: 40px; }
+}
 .skill-info-btn {
-  position: absolute; top: 0; right: 0; bottom: 0; width: 40px;
+  position: absolute; top: 0; right: 0; bottom: 0; width: 44px; min-height: 44px;
+  background: none; border: none; border-radius: 0 8px 8px 0; padding: 0;
   display: flex; align-items: center; justify-content: center;
   font-size: 1.05rem; color: var(--text-dim); cursor: pointer;
   border-left: 1px solid rgba(120, 170, 255, 0.15);
