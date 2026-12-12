@@ -885,3 +885,31 @@ button.chip { min-height: 44px; }
   background: linear-gradient(transparent, rgba(4, 8, 18, 0.96) 14px);
 }
 button, a, input, select { touch-action: manipulation; }
+
+/* ===== Ilustraciones de enemigos, objetivo e info de ataques ===== */
+.enemy-art { display: flex; justify-content: center; }
+.enemy-art svg { border-radius: 8px; box-shadow: 0 0 10px rgba(79, 168, 255, 0.18); }
+.enemy-art.boss svg { box-shadow: 0 0 16px rgba(255, 51, 85, 0.45); }
+.enemy-card.selected .enemy-art svg { box-shadow: 0 0 14px rgba(255, 77, 109, 0.7); }
+.target-mark { font-size: 0.7rem; font-weight: 700; color: var(--danger); letter-spacing: 0.04em; }
+.target-hint { margin: 2px 0 0; font-size: 0.75rem; text-align: center; }
+.skill-cell { position: relative; display: flex; }
+.skill-cell .skill-btn { flex: 1; padding-right: 40px; width: 100%; }
+.skill-info-btn {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 40px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.05rem; color: var(--text-dim); cursor: pointer;
+  border-left: 1px solid rgba(120, 170, 255, 0.15);
+}
+.skill-btn.info-open { border-color: var(--accent); }
+.skill-lvl { color: var(--gold); font-weight: 600; font-size: 0.7rem; }
+.skill-info {
+  padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px;
+  background: rgba(10, 18, 40, 0.96); font-size: 0.8rem; line-height: 1.35;
+}
+.skill-info-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.skill-info-head .mini-btn { min-height: 36px; min-width: 36px; padding: 4px 8px; }
+.skill-info-line { color: var(--text); }
+.skill-info-line + .skill-info-line { margin-top: 2px; }
+.perk-list li.locked { opacity: 0.45; }
+.aff-passive { color: var(--gold); font-size: 0.72rem; }

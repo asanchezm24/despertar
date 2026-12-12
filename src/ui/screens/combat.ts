@@ -1,6 +1,7 @@
 import { h } from '../dom';
 import { bar, statusIcons, characterPortrait, playerPortrait, btn } from '../components';
-import { combatItemUsable, finishCombat, playerAct, skillUsable, type PlayerAction } from '../../core/combat';
+import { STATUS_NAMES, combatItemUsable, finishCombat, playerAct, skillCost, skillPreview, skillUsable, skillUses, type PlayerAction } from '../../core/combat';
+import { EVOLUTIONS, SKILL_MASTERY_TEXT, SKILL_MASTERY_USES, skillMasteryLevel } from '../../data/progression';
 import { SKILLS } from '../../data/skills';
 import { CONSUMABLES } from '../../data/items';
 import type { Game } from '../../core/game';
@@ -8,16 +9,49 @@ import type { Combatant } from '../../core/types';
 import type { App } from '../app';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
+import { enemyArt, enemyArtId, hasEnemyArt } from '../enemy-art';
 
 let target: string | null = null;
 let tab: 'skills' | 'items' = 'skills';
+let info: string | null = null;
+
+const TARGET_TEXT: Record<string, string> = { enemy: 'Un enemigo', all: 'Todos los enemigos', self: 'A ti', allies: 'Tu grupo', random: 'Enemigos al azar' };
+
+function skillInfo(g: Game, id: string, targetUid: string | null): HTMLElement {
+  const s = SKILLS[id];
+  const uses = skillUses(g, id);
+  const lvl = skillMasteryLevel(uses);
+  const next = SKILL_MASTERY_USES[lvl];
+  const pv = skillPreview(g, id, targetUid ?? undefined);
+  const lines: (string | null)[] = [
+    s.desc,
+    `🎯 ${TARGET_TEXT[s.target] ?? s.target}${s.hits && s.hits > 1 ? ` · ${s.hits} golpes` : ''} · ◆ ${skillCost(g, id)} maná${s.cooldown ? ` · recarga ${s.cooldown}` : ''}`,
+    pv ? `⚔ Daño estimado: ${pv.min}–${pv.max}${pv.hits > 1 ? ' por golpe' : ''} · crítico ${pv.crit} % (×${String(pv.critMul).replace('.', ',')})` : null,
+    s.heal ? `💚 Cura (escala con MAG)` : null,
+    s.shield ? `🛡 Escudo${s.target === 'allies' ? ' para el grupo' : ''}` : null,
+    ...(s.apply ?? []).map((a) => `✦ ${Math.round(a.chance * 100)} % de ${STATUS_NAMES[a.id].toLowerCase()} (${a.turns} t)`),
+    ...(s.self ?? []).map((a) => `✦ ${STATUS_NAMES[a.id]} ${s.target === 'allies' ? 'al grupo' : 'para ti'} (${a.turns} t)`),
+    s.tags.length ? `Etiquetas: ${s.tags.join(', ')}` : null,
+    id === 'atacar' ? null : `📈 Maestría ${lvl}/3 · ${uses} usos${next ? ` (siguiente a los ${next})` : ''}`,
+    id !== 'atacar' && lvl < 3 ? SKILL_MASTERY_TEXT[lvl] : null,
+    EVOLUTIONS[id] ? `🧬 Evoluciona en «${SKILLS[EVOLUTIONS[id]].name}» con maestría 3.` : null,
+  ];
+  return h('div', { class: 'skill-info' },
+    h('div', { class: 'skill-info-head' }, h('strong', {}, s.name), h('button', { class: 'mini-btn', onclick: () => { info = null; refresh(); } }, '✕')),
+    ...lines.filter(Boolean).map((l) => h('div', { class: 'skill-info-line' }, l!)));
+}
+
+let refresh: () => void = () => {};
 
 function enemyCard(c: Combatant, selected: boolean, onPick: () => void): HTMLElement {
   const dead = c.hp <= 0;
   return h(
     'button',
     { class: `enemy-card${selected ? ' selected' : ''}${dead ? ' dead' : ''}${c.boss ? ' boss' : ''}`, onclick: dead ? undefined : onPick, disabled: dead },
-    h('div', { class: 'enemy-icon' }, c.portrait ?? '👾'),
+    c.role === 'enemy' && c.portrait !== '📦' && hasEnemyArt(enemyArtId(c.refId, c.art))
+      ? enemyArt(enemyArtId(c.refId, c.art), c.tags, !!c.boss, c.boss ? 96 : 72)
+      : h('div', { class: 'enemy-icon' }, c.portrait ?? '👾'),
+    selected && !dead ? h('div', { class: 'target-mark' }, '🎯 Objetivo') : null,
     h('div', { class: 'enemy-name' }, c.name, h('small', {}, ` Nv.${c.level}`)),
     bar(c.hp, c.maxHp, 'hp'),
     statusIcons(c.statuses),
@@ -41,6 +75,7 @@ function allyChip(g: Game, c: Combatant): HTMLElement {
 
 export function combatScreen(app: App, g: Game): HTMLElement {
   const c = g.run.combat!;
+  refresh = () => app.render();
   const alive = c.enemies.filter((e) => e.hp > 0);
   if (!target || !alive.some((e) => e.uid === target)) target = alive[0]?.uid ?? null;
 
@@ -86,11 +121,19 @@ export function combatScreen(app: App, g: Game): HTMLElement {
         if (!s) return null;
         const u = skillUsable(g, id);
         const cd = c.cooldowns[id] ?? 0;
+        const lvl = skillMasteryLevel(skillUses(g, id));
+        const cost = skillCost(g, id);
+        const infoBtn = h('span', { class: 'skill-info-btn', role: 'button', 'aria-label': `Información de ${s.name}`, onclick: (ev: Event) => { ev.stopPropagation(); info = info === id ? null : id; sfx.click(); app.render(); } }, 'ⓘ');
         return h(
-          'button',
-          { class: `skill-btn${s.pool === 'awakening' ? ' awakening' : ''}`, disabled: !u.ok, onclick: () => { haptic('light'); act({ type: 'skill', id }); } },
-          h('span', { class: 'skill-name' }, s.name),
-          h('span', { class: 'skill-meta' }, cd > 0 ? `⏳${cd}` : s.cost ? `◆${s.cost}` : 'libre'),
+          'div',
+          { class: 'skill-cell' },
+          h(
+            'button',
+            { class: `skill-btn${s.pool === 'awakening' ? ' awakening' : ''}${info === id ? ' info-open' : ''}`, disabled: !u.ok, onclick: () => { haptic('light'); info = null; act({ type: 'skill', id }); } },
+            h('span', { class: 'skill-name' }, s.name, lvl ? h('small', { class: 'skill-lvl' }, ` ${'★'.repeat(lvl)}`) : null),
+            h('span', { class: 'skill-meta' }, cd > 0 ? `⏳${cd}` : cost ? `◆${cost}` : 'libre'),
+          ),
+          infoBtn,
         );
       }),
     );
@@ -116,6 +159,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
     { class: 'screen screen-top combat-screen' },
     h('div', { class: 'combat-head' }, ctxLabel),
     enemies,
+    alive.length > 1 ? h('p', { class: 'note target-hint' }, 'Toca un enemigo para elegir a quién atacas.') : null,
     log,
     allies,
     h('div', { class: 'combat-controls' },
@@ -128,6 +172,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
       h('button', { onclick: () => act({ type: 'defend' }) }, '🛡 Defender'),
       h('button', { disabled: !c.canFlee, onclick: () => act({ type: 'flee' }) }, '🏃 Huir'),
     ),
+    info && SKILLS[info] && tab === 'skills' ? skillInfo(g, info, target) : null,
     actions,
     ),
   );
