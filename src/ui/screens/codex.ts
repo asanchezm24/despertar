@@ -73,7 +73,7 @@ export function settingsScreen(app: App): HTMLElement {
     panel('Datos',
       h('p', { class: 'note' }, 'Todo se guarda en este dispositivo tras cada acción. Puedes copiar un código de seguridad para guardarlo fuera o pasarlo a otro dispositivo.'),
       btn('Copiar código de seguridad', async () => {
-        const code = exportCode();
+        const code = exportCode(app.meta);
         try {
           await navigator.clipboard.writeText(code);
           toast('Código copiado. Guárdalo en Notas, por ejemplo.');
@@ -84,13 +84,16 @@ export function settingsScreen(app: App): HTMLElement {
       btn('Cargar código de seguridad', () => {
         const code = prompt('Pega el código de seguridad (sustituye todo el progreso actual):');
         if (!code) return;
+        let ok = false;
         try {
-          app.importSave(code);
-          toast('Partida cargada.');
-          app.go('title');
-        } catch {
-          toast('Ese código no es válido.');
+          ok = app.importSave(code);
+        } catch (err) {
+          toast(err instanceof Error && /versión|incompleta/.test(err.message) ? err.message + '.' : 'Ese código no es válido.');
+          return;
         }
+        if (!ok) return; // persist() ya avisó del fallo
+        toast('Partida cargada.');
+        app.go('title');
       }, { variant: 'ghost' }),
       h('p', { class: 'note' }, 'Borrar elimina la partida en curso, el Códice, el historial y el legado.'),
       btn('Borrar todos los datos', () => {

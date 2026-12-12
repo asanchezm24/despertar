@@ -77,6 +77,11 @@ export function read(): Snapshot {
   return snap ?? { v: SAVE_VERSION, rev: 0, savedAt: '', run: null, meta: null };
 }
 
+/** Lee la instantánea SIN adoptar su revisión (para mostrar la hora o exportar). */
+export function peek(): Snapshot {
+  return parse(localStorage.getItem(SAVE_KEY)) ?? { v: SAVE_VERSION, rev: 0, savedAt: '', run: null, meta: null };
+}
+
 /** Revisión guardada ahora mismo (sin cambiar la conocida). */
 export function storedRev(): number {
   return parse(localStorage.getItem(SAVE_KEY))?.rev ?? 0;
@@ -84,6 +89,7 @@ export function storedRev(): number {
 
 /** Escribe run + meta de una vez. Lanza StaleSaveError si otra pestaña escribió antes. */
 export function write(run: RunState | null, meta: Meta): number {
+  // localStorage es síncrono dentro de una pestaña: comprobar y escribir sin ceder el hilo.
   if (storedRev() !== knownRev) throw new StaleSaveError();
   const snap: Snapshot = { v: SAVE_VERSION, rev: knownRev + 1, savedAt: new Date().toISOString(), run, meta };
   localStorage.setItem(SAVE_KEY, JSON.stringify(snap)); // si falla (cuota), knownRev no cambia
@@ -101,8 +107,10 @@ export async function requestPersistence(): Promise<boolean> {
 }
 
 /** Código de copia de seguridad (texto) con la partida y el progreso permanente. */
-export function exportCode(): string {
-  const json = JSON.stringify(read());
+export function exportCode(fallbackMeta: Meta): string {
+  const snap = peek();
+  // Sin progreso guardado todavía: se exporta el meta por defecto para que el código sea válido.
+  const json = JSON.stringify({ ...snap, v: SAVE_VERSION, meta: snap.meta ?? fallbackMeta });
   const bytes = new TextEncoder().encode(json);
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
@@ -111,10 +119,24 @@ export function exportCode(): string {
 
 /** Lee un código de copia de seguridad. Lanza un error si no es válido. */
 export function parseCode(code: string): Snapshot {
-  const raw = code.trim().replace(/^DSP2:/, '');
+  const raw = code.trim().replace(/^DSP2:/, '').replace(/\s+/g, '');
   const bin = atob(raw);
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   const snap = JSON.parse(new TextDecoder().decode(bytes)) as Snapshot;
   if (!snap || typeof snap !== 'object' || !snap.meta || typeof snap.meta !== 'object') throw new Error('Código no válido');
+  if (snap.v !== SAVE_VERSION) throw new Error(`Código de una versión no compatible (v${snap.v})`);
+  if (snap.run !== null && !validRun(snap.run)) throw new Error('La partida del código está incompleta');
   return snap;
+}
+
+/** Comprobación estructural mínima para no adoptar una partida que no se puede abrir. */
+function validRun(r: unknown): r is RunState {
+  const run = r as RunState;
+  const p = run?.player as unknown as Record<string, unknown> | undefined;
+  return !!run && typeof run === 'object'
+    && typeof run.phase === 'string' && typeof run.day === 'number' && typeof run.seed === 'number'
+    && Array.isArray(run.queue)
+    && !!p && typeof p === 'object' && Array.isArray(p.skills) && typeof p.stats === 'object' && p.stats !== null
+    && typeof p.hp === 'number' && Array.isArray(p.bag) && typeof p.equipment === 'object'
+    && Array.isArray(run.companions) && typeof run.flags === 'object';
 }

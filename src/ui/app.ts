@@ -3,7 +3,7 @@
 
 import { Game } from '../core/game';
 import { normalizeMeta } from '../core/meta';
-import { parseCode, read, SAVE_KEY, StaleSaveError, write } from '../core/save';
+import { parseCode, peek, read, SAVE_KEY, StaleSaveError, write } from '../core/save';
 import type { Meta, RunState } from '../core/types';
 import { setSoundEnabled, sfx, unlockAudio } from './audio';
 import { haptic, setHapticsEnabled } from './haptics';
@@ -179,15 +179,22 @@ export class App {
   }
 
   lastSaved(): string {
-    const at = read().savedAt;
+    const at = peek().savedAt;
     return at ? new Date(at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   }
 
-  /** Sustituye todo el progreso por el de un código de copia de seguridad. */
-  importSave(code: string): void {
-    const snap = parseCode(code);
-    this.persist(() => write(snap.run, normalizeMeta(snap.meta)));
+  /**
+   * Sustituye todo el progreso por el de un código de copia de seguridad.
+   * Valida y abre la partida ANTES de escribir; devuelve si se guardó y adoptó.
+   */
+  importSave(code: string): boolean {
+    const snap = parseCode(code); // lanza si el código no vale
+    const meta = normalizeMeta(snap.meta);
+    if (snap.run) new Game(structuredClone(snap.run), meta); // lanza si no se puede abrir
+    read(); // adopta la revisión actual: importar es una sustitución explícita
+    if (!this.persist(() => write(snap.run, meta))) return false;
     this.reload();
+    return true;
   }
 
   wipe(): void {
