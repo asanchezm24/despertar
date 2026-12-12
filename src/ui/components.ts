@@ -4,6 +4,7 @@ import { describeBonus } from '../core/game';
 import { itemIcon, itemName } from '../core/loot';
 import { RARITY_INFO, CONSUMABLES, MATERIALS } from '../data/items';
 import { CHARACTERS } from '../data/characters';
+import { HUNTER_IMAGES, ITEM_IMAGES, artUrl } from '../data/art';
 import { CLASSES } from '../data/classes';
 import { AFFINITIES, awakeningFor } from '../data/affinities';
 import { STATUS_ICON, STATUS_NAMES } from '../core/combat';
@@ -75,6 +76,17 @@ export function playerPortrait(n: number, size = 64): HTMLElement {
   </svg>`;
   const el = h('div', { class: 'portrait' });
   el.innerHTML = svg;
+  const art = HUNTER_IMAGES[n];
+  if (art) {
+    // Retrato ilustrado encima de la silueta, que queda como respaldo si no carga.
+    el.classList.add('has-img');
+    el.style.width = el.style.height = `${size}px`;
+    const img = h('img', { alt: '', decoding: 'async' }) as HTMLImageElement;
+    img.width = img.height = size;
+    img.onerror = () => img.remove();
+    img.src = artUrl('cazadores', art);
+    el.append(img);
+  }
   return el;
 }
 
@@ -103,6 +115,18 @@ export function characterPortrait(id: string, size = 72): HTMLElement {
 
 // ===== Objetos =====
 
+/** Icono de un objeto: ilustración si existe, si no el emoji. */
+export function itemIconEl(it: Item): HTMLElement {
+  const key = it.kind === 'equipo' ? it.baseId : it.id;
+  const el = h('span', { class: 'item-icon' }, itemIcon(it));
+  if (ITEM_IMAGES.has(key)) {
+    const img = h('img', { alt: '', decoding: 'async' }) as HTMLImageElement;
+    img.onload = () => { el.textContent = ''; el.append(img); el.classList.add('has-img'); };
+    img.src = artUrl('objetos', key);
+  }
+  return el;
+}
+
 export function rarityColor(it: Item): string {
   if (it.kind === 'equipo') return RARITY_INFO[it.rarity].color;
   if (it.kind === 'consumible') return RARITY_INFO[CONSUMABLES[it.id]?.rarity ?? 'comun'].color;
@@ -126,7 +150,7 @@ export function itemRow(it: Item, opts: { onClick?: () => void; right?: HTMLElem
   const row = h(
     opts.onClick ? 'button' : 'div',
     { class: `item-row${opts.selected ? ' selected' : ''}`, onclick: opts.onClick ? () => opts.onClick!() : undefined },
-    h('span', { class: 'item-icon' }, itemIcon(it)),
+    itemIconEl(it),
     h(
       'span',
       { class: 'item-main' },

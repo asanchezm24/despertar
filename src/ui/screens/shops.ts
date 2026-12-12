@@ -1,7 +1,7 @@
 import { h } from '../dom';
-import { itemRow, panel, btn } from '../components';
+import { itemRow, itemIconEl, panel, btn } from '../components';
 import { toast } from '../system-window';
-import { itemIcon, itemName } from '../../core/loot';
+import { itemName } from '../../core/loot';
 import { RARITY_INFO, MATERIALS } from '../../data/items';
 import type { Game } from '../../core/game';
 import type { Equipment } from '../../core/types';
@@ -84,7 +84,7 @@ export function merchantScreen(app: App, g: Game): HTMLElement {
     const isEquip = o.item.kind === 'equipo';
     // Solo se muestra lo que el mercader afirma: el equipo no se puede tasar antes de pagar.
     const row = h('div', { class: 'item-row' },
-      h('span', { class: 'item-icon' }, itemIcon(o.item)),
+      itemIconEl(o.item),
       h('span', { class: 'item-main' },
         h('span', { class: 'item-name' }, itemName(o.item)),
         h('span', { class: 'item-desc' }, isEquip ? `«${claimed.name}», según el mercader · sin tasar` : `«Auténtico», según el mercader`)),

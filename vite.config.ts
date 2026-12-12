@@ -35,8 +35,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // Retratos: se cachean al verlos por primera vez (no se precachean).
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
+        // Retratos de la serie: se cachean al verlos por primera vez (no se precachean).
+        globIgnores: ['**/assets/personajes/**'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.includes('/assets/personajes/'),

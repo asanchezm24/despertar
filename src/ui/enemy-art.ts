@@ -1,6 +1,7 @@
 // Ilustraciones de enemigos: siluetas originales en SVG con estética oscura de "sistema"
 // (silueta negra, contorno luminoso, ojos brillantes). Cada arquetipo corresponde a lo que
 // es el enemigo: un matón es un humano, una araña es una araña.
+import { ENEMY_IMAGES, artUrl } from '../data/art';
 
 const INK = '#04060c';
 
@@ -189,13 +190,22 @@ export function enemyArtId(refId: string, art?: string): string {
   return art ?? ARCHETYPE[refId] ?? refId;
 }
 
+/** Ilustración generada para cada arquetipo (si existe en public/assets/enemigos/). */
+const IMAGE_ALIAS: Record<string, string> = { portal: 'gran_portal' };
+
+function enemyImage(id: string): string | null {
+  const key = IMAGE_ALIAS[id] ?? id;
+  return ENEMY_IMAGES.has(key) ? key : null;
+}
+
 export function hasEnemyArt(id: string): boolean {
-  return id in ART;
+  return id in ART || enemyImage(id) !== null;
 }
 
 export function enemyArt(id: string, tags: string[], boss = false, size = 56): HTMLElement {
   const [c, e] = palette(id, tags, boss);
   const draw = ART[id] ?? ART.portal;
+  const img = enemyImage(id);
   const gid = `eg${Math.random().toString(36).slice(2, 8)}`;
   const el = document.createElement('div');
   el.className = `enemy-art${boss ? ' boss' : ''}`;
@@ -205,7 +215,19 @@ export function enemyArt(id: string, tags: string[], boss = false, size = 56): H
       <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     </defs>
     <rect width="64" height="64" rx="8" fill="url(#${gid})"/>
-    ${draw(c, e)}
+    ${img ? '' : draw(c, e)}
   </svg>`;
+  if (img) {
+    el.classList.add('has-img');
+    el.style.setProperty('--art-size', `${size}px`);
+    const pic = document.createElement('img');
+    pic.src = artUrl('enemigos', img);
+    pic.alt = '';
+    pic.width = pic.height = size;
+    pic.decoding = 'async';
+    // Si la imagen no carga, vuelve al dibujo SVG.
+    pic.onerror = () => { pic.remove(); el.classList.remove('has-img'); el.querySelector('svg')!.insertAdjacentHTML('beforeend', draw(c, e)); };
+    el.append(pic);
+  }
   return el;
 }
