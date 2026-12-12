@@ -3,7 +3,7 @@
 
 import { Game } from '../core/game';
 import { normalizeMeta } from '../core/meta';
-import { read, SAVE_KEY, StaleSaveError, write } from '../core/save';
+import { parseCode, read, SAVE_KEY, StaleSaveError, write } from '../core/save';
 import type { Meta, RunState } from '../core/types';
 import { setSoundEnabled, sfx, unlockAudio } from './audio';
 import { haptic, setHapticsEnabled } from './haptics';
@@ -171,6 +171,25 @@ export class App {
   }
 
   /** Borra todo el progreso. */
+  /** Guardado manual (además del automático tras cada acción). */
+  saveNow(): boolean {
+    if (!this.g) return false;
+    const g = this.g;
+    return this.persist(() => g.commit());
+  }
+
+  lastSaved(): string {
+    const at = read().savedAt;
+    return at ? new Date(at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  }
+
+  /** Sustituye todo el progreso por el de un código de copia de seguridad. */
+  importSave(code: string): void {
+    const snap = parseCode(code);
+    this.persist(() => write(snap.run, normalizeMeta(snap.meta)));
+    this.reload();
+  }
+
   wipe(): void {
     this.meta = normalizeMeta(null);
     this.g = null;

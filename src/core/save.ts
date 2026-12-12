@@ -99,3 +99,22 @@ export async function requestPersistence(): Promise<boolean> {
     return false;
   }
 }
+
+/** Código de copia de seguridad (texto) con la partida y el progreso permanente. */
+export function exportCode(): string {
+  const json = JSON.stringify(read());
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return `DSP2:${btoa(bin)}`;
+}
+
+/** Lee un código de copia de seguridad. Lanza un error si no es válido. */
+export function parseCode(code: string): Snapshot {
+  const raw = code.trim().replace(/^DSP2:/, '');
+  const bin = atob(raw);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const snap = JSON.parse(new TextDecoder().decode(bytes)) as Snapshot;
+  if (!snap || typeof snap !== 'object' || !snap.meta || typeof snap.meta !== 'object') throw new Error('Código no válido');
+  return snap;
+}

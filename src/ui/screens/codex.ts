@@ -7,6 +7,7 @@ import { ENEMIES, BOSSES } from '../../data/enemies';
 import { AFFINITIES } from '../../data/affinities';
 import type { App } from '../app';
 import { toast } from '../system-window';
+import { exportCode } from '../../core/save';
 
 function close(app: App): void {
   if (app.overlay) app.close();
@@ -70,7 +71,28 @@ export function settingsScreen(app: App): HTMLElement {
     h('div', { class: 'overlay-head' }, h('h1', {}, '⚙ Ajustes'), btn('✕', () => close(app), { variant: 'ghost' })),
     panel('Opciones', toggle('Sonido', 'sound'), toggle('Vibración', 'haptics'), h('label', { class: 'toggle' }, h('span', {}, 'Velocidad del texto'), speed)),
     panel('Datos',
-      h('p', { class: 'note' }, 'Todo se guarda en este dispositivo. Borrarlo elimina la partida en curso, el Códice, el historial y el legado.'),
+      h('p', { class: 'note' }, 'Todo se guarda en este dispositivo tras cada acción. Puedes copiar un código de seguridad para guardarlo fuera o pasarlo a otro dispositivo.'),
+      btn('Copiar código de seguridad', async () => {
+        const code = exportCode();
+        try {
+          await navigator.clipboard.writeText(code);
+          toast('Código copiado. Guárdalo en Notas, por ejemplo.');
+        } catch {
+          prompt('Copia este código:', code);
+        }
+      }, { variant: 'ghost' }),
+      btn('Cargar código de seguridad', () => {
+        const code = prompt('Pega el código de seguridad (sustituye todo el progreso actual):');
+        if (!code) return;
+        try {
+          app.importSave(code);
+          toast('Partida cargada.');
+          app.go('title');
+        } catch {
+          toast('Ese código no es válido.');
+        }
+      }, { variant: 'ghost' }),
+      h('p', { class: 'note' }, 'Borrar elimina la partida en curso, el Códice, el historial y el legado.'),
       btn('Borrar todos los datos', () => {
         if (!confirm('¿Borrar TODO el progreso? No se puede deshacer.')) return;
         app.wipe();

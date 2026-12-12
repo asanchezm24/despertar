@@ -1,3 +1,4 @@
+import { toast } from '../system-window';
 import { h } from '../dom';
 import { systemWindow } from '../system-window';
 import { applyUpdate, hasUpdate, isIos, isStandalone } from '../../pwa';
@@ -16,6 +17,7 @@ export function titleScreen(app: App): HTMLElement {
     actions: [
       ...(hasUpdate() ? [{ label: '⬆ Actualizar el juego', hint: 'Versión nueva lista', onSelect: () => applyUpdate() }] : []),
       ...(hasRun ? [{ label: 'Continuar', hint: `Día ${app.g!.run.day}`, onSelect: () => { sfx.select(); app.go('game'); } }] : []),
+      ...(hasRun ? [{ label: '💾 Guardar ahora', hint: app.lastSaved() ? `Último: ${app.lastSaved()}` : 'También se guarda solo', variant: 'ghost' as const, onSelect: () => { if (app.saveNow()) toast(`Partida guardada · ${app.lastSaved()}`); app.render(); } }] : []),
       {
         label: 'Nueva partida',
         hint: hasRun ? 'Se perderá la actual' : 'Despertar',
