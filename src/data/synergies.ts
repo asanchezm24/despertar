@@ -58,11 +58,11 @@ export const SYNERGIES: SynergyDef[] = [
   // ===== Afinidad × afinidad =====
   {
     id: 'electrocucion', name: 'Electrocución', when: 'hit',
-    hint: 'El agua conduce algo…', desc: 'Rayo contra un enemigo mojado: +60 % de daño y descarga a los demás mojados.',
+    hint: 'El agua conduce algo…', desc: 'Rayo contra un enemigo mojado: +60 % de daño; la descarga se propaga a todos (más fuerte en los mojados).',
     check: (a) => tag(a, 'rayo') && a.has(a.target, 'mojado'),
     run: (a) => {
       a.dmg *= 1.6;
-      for (const e of a.enemies) if (e !== a.target && a.has(e, 'mojado')) a.hurt(e, Math.round(a.dmg * 0.4));
+      for (const e of a.enemies) if (e !== a.target && e.hp > 0) a.hurt(e, Math.round(a.dmg * (a.has(e, 'mojado') ? 0.6 : 0.25)));
     },
   },
   {
@@ -76,10 +76,15 @@ export const SYNERGIES: SynergyDef[] = [
   },
   {
     id: 'tormenta_fuego', name: 'Tormenta de fuego', when: 'hit',
-    hint: 'El viento aviva las llamas.', desc: 'Viento contra un enemigo quemado: la quemadura se extiende a todos.',
+    hint: 'El viento aviva las llamas.', desc: 'Viento contra un enemigo quemado: un tornado de fuego golpea a todos y los quema.',
     check: (a) => tag(a, 'viento') && a.has(a.target, 'quemadura'),
     run: (a) => {
-      for (const e of a.enemies) a.apply(e, 'quemadura', 3, Math.max(4, Math.round(a.dmg * 0.25)));
+      for (const e of a.enemies) {
+        if (e.hp <= 0) continue;
+        if (e !== a.target) a.hurt(e, Math.round(a.dmg * 0.45));
+        a.apply(e, 'quemadura', 3, Math.max(4, Math.round(a.dmg * 0.25)));
+      }
+      a.log('🌪️🔥 ¡Tornado de fuego!');
     },
   },
   {
@@ -90,11 +95,12 @@ export const SYNERGIES: SynergyDef[] = [
   },
   {
     id: 'hielo_quebrado', name: 'Hielo quebrado', when: 'hit',
-    hint: 'Lo congelado es frágil.', desc: 'Golpe físico a un congelado: +80 % de daño y rompe el hielo.',
+    hint: 'Lo congelado es frágil.', desc: 'Golpe físico a un congelado: +80 % de daño; el hielo estalla en esquirlas que hieren a los demás.',
     check: (a) => tag(a, 'fisico') && a.has(a.target, 'congelado'),
     run: (a) => {
       a.dmg *= 1.8;
       a.remove(a.target, 'congelado');
+      for (const e of a.enemies) if (e !== a.target && e.hp > 0) a.hurt(e, Math.round(a.dmg * 0.3));
     },
   },
   {
@@ -147,9 +153,13 @@ export const SYNERGIES: SynergyDef[] = [
   },
   {
     id: 'sobrecarga', name: 'Sobrecarga', when: 'hit',
-    hint: 'Electricidad sobre electricidad.', desc: 'Rayo contra un electrizado: aturdido.',
+    hint: 'Electricidad sobre electricidad.', desc: 'Rayo contra un electrizado: queda aturdido y un arco salta a otro enemigo.',
     check: (a) => tag(a, 'rayo') && a.has(a.target, 'electrizado'),
-    run: (a) => a.apply(a.target, 'aturdido', 1),
+    run: (a) => {
+      a.apply(a.target, 'aturdido', 1);
+      const others = a.enemies.filter((e) => e !== a.target && e.hp > 0);
+      if (others.length) a.hurt(others[0], Math.round(a.dmg * 0.4));
+    },
   },
   {
     id: 'agua_curativa', name: 'Aguas curativas', when: 'cast',
@@ -184,6 +194,39 @@ export const SYNERGIES: SynergyDef[] = [
     hint: 'La oscuridad se alimenta del débil.', desc: 'Sombra contra un enemigo débil: robas vida.',
     check: (a) => tag(a, 'sombra') && a.has(a.target, 'debil'),
     run: (a) => a.heal(a.attacker, Math.round(a.dmg * 0.35)),
+  },
+  {
+    id: 'combustion', name: 'Combustión', when: 'hit',
+    hint: 'Lo que arde, al caer, estalla.', desc: 'Rematar a un enemigo quemado: explota y hiere a los demás.',
+    check: (a) => a.has(a.target, 'quemadura') && a.target.hp <= a.dmg,
+    run: (a) => {
+      for (const e of a.enemies) if (e !== a.target && e.hp > 0) a.hurt(e, Math.round(a.target.maxHp * 0.25 + a.dmg * 0.2));
+      a.log('💥 ¡El enemigo en llamas estalla!');
+    },
+  },
+  {
+    id: 'plaga', name: 'Plaga', when: 'hit',
+    hint: 'La oscuridad propaga la enfermedad.', desc: 'Sombra contra un enemigo envenenado: el veneno contagia a todos.',
+    check: (a) => tag(a, 'sombra') && a.has(a.target, 'veneno'),
+    run: (a) => {
+      for (const e of a.enemies) if (e !== a.target && e.hp > 0) a.apply(e, 'veneno', 3, Math.max(4, Math.round(a.dmg * 0.2)));
+    },
+  },
+  {
+    id: 'luz_reflejada', name: 'Luz reflejada', when: 'hit',
+    hint: 'La luz rebota en lo marcado.', desc: 'Luz contra un enemigo marcado: la luz rebota y golpea a todos.',
+    check: (a) => tag(a, 'luz') && a.has(a.target, 'marca'),
+    run: (a) => {
+      for (const e of a.enemies) if (e !== a.target && e.hp > 0) a.hurt(e, Math.round(a.dmg * 0.4));
+    },
+  },
+  {
+    id: 'oleaje', name: 'Oleaje', when: 'cast',
+    hint: 'Tras la ola, la tormenta.', desc: 'Ataque en área justo después de mojar a todos: +40 % de daño en área durante el combate.',
+    check: (a) => tag(a, 'area') && a.enemies.filter((e) => e.hp > 0).every((e) => a.has(e, 'mojado')) && last(a, 'agua'),
+    run: (a) => {
+      a.mods.area = 1.4;
+    },
   },
   // ===== Mecánicas =====
   {

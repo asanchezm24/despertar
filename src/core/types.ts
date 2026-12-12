@@ -65,6 +65,8 @@ export interface Equipment {
   cursed?: boolean;
   /** Etiqueta de afinidad o mecánica que aporta (cuenta para sinergias). */
   tag?: string;
+  /** Efecto al golpear (clave de WEAPON_EFFECTS). Solo armas. */
+  effect?: string;
   value: number;
 }
 
@@ -113,6 +115,10 @@ export interface Player {
   consumableSlots: number;
   /** Sombras extraídas (clase oculta). */
   shadows: string[];
+  /** Usos de cada ataque en esta run (maestría y evolución). */
+  skillUses?: Record<string, number>;
+  /** Enemigos derrotados con cada tipo de arma (dominio de armas). */
+  weaponKills?: Record<string, number>;
 }
 
 export interface Companion {
@@ -157,6 +163,8 @@ export interface Combatant {
   boss?: boolean;
   summonTurns?: number;
   portrait?: string;
+  /** Ilustración SVG (arquetipo) para enemigos. */
+  art?: string;
 }
 
 export interface CombatState {

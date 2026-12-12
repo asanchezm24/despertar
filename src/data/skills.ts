@@ -65,22 +65,22 @@ sk('generic', 'grito', 'Grito de guerra', 'Debilita a todos los enemigos.', { co
 
 // ===== Afinidades =====
 sk('fuego', 'f_bola', 'Bola de fuego', 'Quema al objetivo.', { cost: 6, power: 1.5, scale: 'mag', tags: ['fuego', 'magico'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 0.7, turns: 3, power: 0.3 }] });
-sk('fuego', 'f_muro', 'Muro de llamas', 'Quema a todos los enemigos.', { cost: 12, target: 'all', power: 0.9, scale: 'mag', tags: ['fuego', 'magico', 'area'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 0.5, turns: 2, power: 0.25 }], minLevel: 5 });
+sk('fuego', 'f_muro', 'Muro de llamas', 'Quema a todos los enemigos.', { cost: 12, target: 'all', power: 0.9, scale: 'mag', tags: ['fuego', 'magico', 'area'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 0.5, turns: 2, power: 0.25 }], minLevel: 3 });
 sk('fuego', 'f_puno', 'Puño ígneo', 'Golpe físico envuelto en fuego.', { cost: 5, power: 1.4, scale: 'mix', tags: ['fuego', 'fisico'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 0.4, turns: 2, power: 0.2 }] });
 sk('agua', 'a_chorro', 'Chorro de agua', 'Moja al objetivo.', { cost: 5, power: 1.3, scale: 'mag', tags: ['agua', 'magico'], affinity: 'agua', apply: [{ id: 'mojado', chance: 1, turns: 3 }] });
-sk('agua', 'a_ola', 'Ola', 'Moja a todos los enemigos.', { cost: 10, target: 'all', power: 0.8, scale: 'mag', tags: ['agua', 'magico', 'area'], affinity: 'agua', apply: [{ id: 'mojado', chance: 1, turns: 3 }], minLevel: 5 });
+sk('agua', 'a_ola', 'Ola', 'Moja a todos los enemigos.', { cost: 10, target: 'all', power: 0.8, scale: 'mag', tags: ['agua', 'magico', 'area'], affinity: 'agua', apply: [{ id: 'mojado', chance: 1, turns: 3 }], minLevel: 3 });
 sk('agua', 'a_manantial', 'Manantial', 'Curación continua a tu grupo.', { cost: 9, target: 'allies', tags: ['agua', 'curacion'], affinity: 'agua', self: [{ id: 'regeneracion', chance: 1, turns: 3, power: 0.35 }] });
 sk('rayo', 'r_chispa', 'Descarga', 'Rápida y electrizante.', { cost: 5, power: 1.4, scale: 'mag', tags: ['rayo', 'magico'], affinity: 'rayo', apply: [{ id: 'electrizado', chance: 0.6, turns: 2, power: 0.2 }] });
-sk('rayo', 'r_cadena', 'Rayo en cadena', 'Golpea a varios enemigos al azar.', { cost: 11, target: 'random', hits: 3, power: 0.8, scale: 'mag', tags: ['rayo', 'magico', 'multigolpe'], affinity: 'rayo', minLevel: 5 });
+sk('rayo', 'r_cadena', 'Rayo en cadena', 'Golpea a varios enemigos al azar.', { cost: 11, target: 'random', hits: 3, power: 0.8, scale: 'mag', tags: ['rayo', 'magico', 'multigolpe'], affinity: 'rayo', minLevel: 3 });
 sk('rayo', 'r_paso', 'Paso relámpago', 'Ataque veloz con alto crítico.', { cost: 6, power: 1.3, scale: 'atk', tags: ['rayo', 'fisico', 'critico'], affinity: 'rayo' });
 sk('tierra', 't_roca', 'Lanza de roca', 'Puede enraizar.', { cost: 6, power: 1.4, scale: 'mix', tags: ['tierra', 'fisico'], affinity: 'tierra', apply: [{ id: 'enraizado', chance: 0.5, turns: 2 }] });
 sk('tierra', 't_piel', 'Piel de piedra', 'Escudo grande.', { cost: 8, target: 'self', shield: 2, scale: 'mix', tags: ['tierra', 'escudo'], affinity: 'tierra' });
-sk('tierra', 't_terremoto', 'Terremoto', 'Daño a todos; puede aturdir.', { cost: 13, target: 'all', power: 1, scale: 'mix', tags: ['tierra', 'area', 'aturdir'], affinity: 'tierra', apply: [{ id: 'aturdido', chance: 0.25, turns: 1 }], minLevel: 6 });
+sk('tierra', 't_terremoto', 'Terremoto', 'Daño a todos; puede aturdir.', { cost: 13, target: 'all', power: 1, scale: 'mix', tags: ['tierra', 'area', 'aturdir'], affinity: 'tierra', apply: [{ id: 'aturdido', chance: 0.25, turns: 1 }], minLevel: 3 });
 sk('viento', 'v_cuchilla', 'Cuchilla de viento', 'Corte que hace sangrar.', { cost: 5, power: 1.3, scale: 'mix', tags: ['viento', 'fisico'], affinity: 'viento', apply: [{ id: 'sangrado', chance: 0.5, turns: 3, power: 0.2 }] });
 sk('viento', 'v_torbellino', 'Torbellino', 'Varios golpes rápidos.', { cost: 9, hits: 3, power: 0.6, scale: 'mix', tags: ['viento', 'multigolpe'], affinity: 'viento', minLevel: 4 });
 sk('viento', 'v_velo', 'Velo de aire', 'Entras en sigilo.', { cost: 6, target: 'self', tags: ['viento', 'sigilo'], affinity: 'viento', self: [{ id: 'sigilo', chance: 1, turns: 2 }] });
 sk('hielo', 'h_lanza', 'Lanza de hielo', 'Puede congelar.', { cost: 6, power: 1.4, scale: 'mag', tags: ['hielo', 'magico'], affinity: 'hielo', apply: [{ id: 'congelado', chance: 0.45, turns: 2 }] });
-sk('hielo', 'h_ventisca', 'Ventisca', 'Congela a varios enemigos.', { cost: 12, target: 'all', power: 0.8, scale: 'mag', tags: ['hielo', 'magico', 'area'], affinity: 'hielo', apply: [{ id: 'congelado', chance: 0.3, turns: 1 }], minLevel: 6 });
+sk('hielo', 'h_ventisca', 'Ventisca', 'Congela a varios enemigos.', { cost: 12, target: 'all', power: 0.8, scale: 'mag', tags: ['hielo', 'magico', 'area'], affinity: 'hielo', apply: [{ id: 'congelado', chance: 0.3, turns: 1 }], minLevel: 3 });
 sk('hielo', 'h_armadura', 'Armadura de escarcha', 'Escudo helado.', { cost: 7, target: 'self', shield: 1.6, scale: 'mag', tags: ['hielo', 'escudo'], affinity: 'hielo' });
 sk('luz', 'l_rayo', 'Rayo sagrado', 'Daño que puede cegar.', { cost: 6, power: 1.4, scale: 'mag', tags: ['luz', 'magico'], affinity: 'luz', apply: [{ id: 'cegado', chance: 0.4, turns: 2 }] });
 sk('luz', 'l_bendicion', 'Bendición', 'Cura a todo tu grupo.', { cost: 10, target: 'allies', heal: 1.3, scale: 'mag', tags: ['luz', 'curacion'], affinity: 'luz' });
@@ -88,6 +88,21 @@ sk('luz', 'l_purificar', 'Purificación', 'Daño extra por cada estado del enemi
 sk('sombra', 's_garra', 'Garra sombría', 'Debilita al objetivo.', { cost: 5, power: 1.4, scale: 'mix', tags: ['sombra'], affinity: 'sombra', apply: [{ id: 'debil', chance: 0.5, turns: 2 }] });
 sk('sombra', 's_drenar', 'Drenaje', 'Robas vida.', { cost: 8, power: 1.2, scale: 'mag', tags: ['sombra', 'magico', 'drenar'], affinity: 'sombra', special: 'drain' });
 sk('sombra', 's_manto', 'Manto de noche', 'Sigilo y evasión.', { cost: 6, target: 'self', tags: ['sombra', 'sigilo'], affinity: 'sombra', self: [{ id: 'sigilo', chance: 1, turns: 2 }] });
+
+// Ataques en área que faltaban (uno por afinidad)
+sk('viento', 'v_tornado', 'Tornado', 'Daño a todos los enemigos; puede hacerlos sangrar.', { cost: 11, target: 'all', power: 0.85, scale: 'mix', tags: ['viento', 'area'], affinity: 'viento', apply: [{ id: 'sangrado', chance: 0.35, turns: 2, power: 0.15 }], minLevel: 3 });
+sk('luz', 'l_nova', 'Nova sagrada', 'Daño a todos los enemigos; puede cegarlos.', { cost: 11, target: 'all', power: 0.85, scale: 'mag', tags: ['luz', 'magico', 'area'], affinity: 'luz', apply: [{ id: 'cegado', chance: 0.3, turns: 1 }], minLevel: 3 });
+sk('sombra', 's_oleada', 'Oleada sombría', 'Daño a todos los enemigos; puede debilitarlos.', { cost: 11, target: 'all', power: 0.85, scale: 'mix', tags: ['sombra', 'area'], affinity: 'sombra', apply: [{ id: 'debil', chance: 0.4, turns: 2 }], minLevel: 3 });
+
+// Evoluciones (maestría 3 del ataque básico de cada afinidad)
+sk('fuego', 'f_bola_ev', 'Llamarada infernal', 'Bola de fuego evolucionada: quema al objetivo y salpica a los demás.', { cost: 7, power: 1.9, scale: 'mag', tags: ['fuego', 'magico'], affinity: 'fuego', special: 'splash', apply: [{ id: 'quemadura', chance: 0.9, turns: 3, power: 0.4 }], exclusive: true });
+sk('agua', 'a_chorro_ev', 'Hidrocañón', 'Chorro evolucionado: moja y empuja con fuerza; salpica a los demás.', { cost: 6, power: 1.7, scale: 'mag', tags: ['agua', 'magico'], affinity: 'agua', special: 'splash', apply: [{ id: 'mojado', chance: 1, turns: 3 }, { id: 'debil', chance: 0.3, turns: 2 }], exclusive: true });
+sk('rayo', 'r_chispa_ev', 'Lanza del trueno', 'Descarga evolucionada: electriza y salta a otro enemigo.', { cost: 6, power: 1.8, scale: 'mag', tags: ['rayo', 'magico'], affinity: 'rayo', special: 'splash', apply: [{ id: 'electrizado', chance: 0.8, turns: 2, power: 0.25 }], exclusive: true });
+sk('tierra', 't_roca_ev', 'Pilar de la montaña', 'Lanza de roca evolucionada: enraiza y puede aturdir.', { cost: 7, power: 1.8, scale: 'mix', tags: ['tierra', 'fisico'], affinity: 'tierra', apply: [{ id: 'enraizado', chance: 0.7, turns: 2 }, { id: 'aturdido', chance: 0.25, turns: 1 }], exclusive: true });
+sk('viento', 'v_cuchilla_ev', 'Hoja del vacío', 'Cuchilla evolucionada: dos cortes que hacen sangrar.', { cost: 6, hits: 2, power: 0.95, scale: 'mix', tags: ['viento', 'fisico', 'multigolpe'], affinity: 'viento', apply: [{ id: 'sangrado', chance: 0.6, turns: 3, power: 0.22 }], exclusive: true });
+sk('hielo', 'h_lanza_ev', 'Lanza glacial', 'Lanza de hielo evolucionada: congela con más facilidad y salpica escarcha.', { cost: 7, power: 1.8, scale: 'mag', tags: ['hielo', 'magico'], affinity: 'hielo', special: 'splash', apply: [{ id: 'congelado', chance: 0.6, turns: 2 }], exclusive: true });
+sk('luz', 'l_rayo_ev', 'Juicio solar', 'Rayo sagrado evolucionado: ciega y te cura un poco.', { cost: 7, power: 1.8, scale: 'mag', tags: ['luz', 'magico'], affinity: 'luz', special: 'drain_light', apply: [{ id: 'cegado', chance: 0.55, turns: 2 }], exclusive: true });
+sk('sombra', 's_garra_ev', 'Garra del abismo', 'Garra evolucionada: debilita y roba vida.', { cost: 6, power: 1.8, scale: 'mix', tags: ['sombra', 'drenar'], affinity: 'sombra', special: 'drain', apply: [{ id: 'debil', chance: 0.7, turns: 2 }], exclusive: true });
 
 // ===== Guerrero =====
 sk('guerrero', 'g_tajo', 'Tajo', 'Corte potente.', { cost: 4, power: 1.6, tags: ['fisico'], exclusive: true });

@@ -1,4 +1,5 @@
 import { EQUIP_BASES, ITEM_PREFIXES, RARITY_INFO, CONSUMABLES, MATERIALS } from '../data/items';
+import { TAG_EFFECT, WEAPON_EFFECTS } from '../data/progression';
 import type { Rng } from './rng';
 import { rankIndex } from './player';
 import {
@@ -33,14 +34,14 @@ export function makeEquipment(
   uid: string,
   level: number,
   rarity: Rarity,
-  opts: { slot?: Equipment['slot']; prefer?: BaseClassId | null; cursed?: boolean } = {},
+  opts: { slot?: Equipment['slot']; prefer?: BaseClassId | null; cursed?: boolean; baseId?: string } = {},
 ): Equipment {
   let pool = EQUIP_BASES.filter((b) => !opts.slot || b.slot === opts.slot);
   if (opts.prefer && rng.chance(0.55)) {
     const pref = pool.filter((b) => b.for?.includes(opts.prefer!));
     if (pref.length) pool = pref;
   }
-  const base = rng.pick(pool);
+  const base = (opts.baseId && EQUIP_BASES.find((b) => b.id === opts.baseId)) || rng.pick(pool);
   const info = RARITY_INFO[rarity];
   const power = (5 + level * 1.7) * info.mul;
   const bonus: Partial<Stats> = {};
@@ -65,11 +66,18 @@ export function makeEquipment(
   const agree = (w: string) => (fem && !/^del? /.test(w) && w.endsWith('o') ? `${w.slice(0, -1)}a` : w);
   const prefix = agree(rng.pick(ITEM_PREFIXES[rarity]));
   const tagRoll = rarity !== 'comun' && rng.chance(0.25);
+  const tag = tagRoll ? rng.pick(['fuego', 'agua', 'rayo', 'tierra', 'viento', 'hielo', 'luz', 'sombra']) : undefined;
+  // Efecto al golpear: solo armas no comunes. La afinidad decide el efecto; si no, veneno o sangrado.
+  let effect: string | undefined;
+  if (base.slot === 'arma' && rarity !== 'comun' && rng.chance(base.id === 'daga' ? 0.45 : 0.3)) {
+    effect = tag ? TAG_EFFECT[tag] : base.id === 'daga' && rng.chance(0.6) ? 'veneno' : rng.pick(['veneno', 'sangrado']);
+  }
+  const fxAdj = effect ? ` ${agree(WEAPON_EFFECTS[effect].adj)}` : '';
   return {
     uid,
     kind: 'equipo',
     baseId: base.id,
-    name: `${base.name} ${prefix}${cursed ? (fem ? ' (maldita)' : ' (maldito)') : ''}`,
+    name: `${base.name} ${prefix}${fxAdj}${cursed ? (fem ? ' (maldita)' : ' (maldito)') : ''}`,
     slot: base.slot,
     rarity,
     plus: 0,
@@ -79,7 +87,8 @@ export function makeEquipment(
     bonus,
     extras,
     cursed,
-    tag: tagRoll ? rng.pick(['fuego', 'agua', 'rayo', 'tierra', 'viento', 'hielo', 'luz', 'sombra']) : undefined,
+    tag,
+    effect,
     value: Math.round((10 + level * 4) * info.mul * info.mul * (cursed ? 0.3 : 1)),
   };
 }

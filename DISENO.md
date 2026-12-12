@@ -13,7 +13,7 @@
 | Estilo visual | "Ventana del sistema": UI oscura, neón azul, paneles, iconos y texto. |
 | Combate | Por turnos (habilidad / objeto / defender / huir). |
 | Muerte | Permadeath + meta-progreso. |
-| Fin de run | Jefe final: el **Gran Portal** se abre el día 30. ~20–30 min por run. |
+| Fin de run | Jefe final: el **Gran Portal** se abre el día 35 (antes 30; ampliado a petición del usuario). ~20–30 min por run. |
 | Clase | **No hay clase al empezar.** Se elige en un evento de cambio de clase **al llegar al nivel 10** según tus elecciones. Posible **fusión de clases** (muy rara). |
 | Tiempo | **Coste variable por acción** (0, 1 o más días). Portales especiales y mazmorras largas **congelan el día** hasta terminarlas. |
 | Modo Torre | Desbloqueable tras **10 runs terminadas**: torre de 100 pisos al acabar una run ganada; el piso alcanzado da ventajas a la siguiente run. |
@@ -128,7 +128,7 @@ Es el despertar supremo **de una afinidad**: pasiva única, 3–4 habilidades ex
 
 ---
 
-## 5. Bucle de la run (30 días)
+## 5. Bucle de la run (35 días)
 
 El sistema ofrece **2–3 opciones** de un mazo ponderado. **Elegir no siempre gasta un día**: cada acción tiene su propio **coste de tiempo**, y el día solo avanza cuando lo indica la acción.
 
@@ -149,7 +149,7 @@ El sistema ofrece **2–3 opciones** de un mazo ponderado. **Elegir no siempre g
 - Con esto, dos runs nunca llegan igual de fuertes al mismo día: depende de tu suerte (portales largos, eventos de 0 días) y de cómo gestionas el tiempo.
 - **Opciones ocultas** si cumples condiciones (p. ej. *PER ≥ 15: notas algo extraño…*).
 - **Misiones diarias del sistema**: cumplir = recompensa; ignorar = **penalización** (zona de castigo, pérdida de stat temporal…).
-- **Nivel 10**: evento de cambio de clase (llegue el día que llegue). **Día 30**: **Gran Portal** → jefe final.
+- **Nivel 10**: evento de cambio de clase (llegue el día que llegue). **Día 35**: **Gran Portal** → jefe final.
 
 ---
 

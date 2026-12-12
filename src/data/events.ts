@@ -51,11 +51,28 @@ const per = (g: Game) => totalStats(g.p).per;
 const stat = (g: Game, k: StatKey) => totalStats(g.p)[k];
 const lvl = (g: Game) => g.p.level;
 
+/** Enemigo coherente con el nombre (un matón es un humano, no una araña). */
+const NAME_DEF: Record<string, string> = {
+  'Matón': 'maton', 'Asaltante': 'asaltante', 'Sectario': 'sectario', 'Cazador rival': 'cazador',
+  'Campeón del sótano': 'luchador', 'Guardia': 'guardia', 'Estatua': 'golem_piedra',
+};
+/** Ilustración para personajes humanos que reutilizan estadísticas de otro enemigo. */
+const NAME_ART: Record<string, string> = {
+  'Thomas Andre': 'luchador', 'Hwang Dong-Soo': 'cazador', 'Kang Tae-Shik': 'asesino', 'Caballero de sangre': 'caballero',
+  'Estatua': 'estatua', 'El Dios de piedra': 'estatua',
+};
+
 function fight(g: Game, eventId: string, specs: EnemySpec[], opts: { nonLethal?: boolean; names?: string[]; flee?: boolean; winFlag?: string } = {}): void {
+  specs = specs.map((s, i) => (!s.def && opts.names?.[i] && NAME_DEF[opts.names[i]] ? { ...s, def: NAME_DEF[opts.names[i]] } : s));
   startCombat(g, specs, { type: 'event', eventId, winFlag: opts.winFlag, nonLethal: opts.nonLethal }, opts.flee ?? !opts.nonLethal);
   if (opts.names && g.run.combat) {
     g.run.combat.enemies.forEach((e, i) => {
-      if (opts.names![i]) e.name = opts.names![i];
+      const n = opts.names![i];
+      if (!n) return;
+      e.name = n;
+      if (NAME_ART[n]) e.art = NAME_ART[n];
+      if (n.startsWith('Eco de')) e.art = 'eco';
+      if (['Thomas Andre', 'Hwang Dong-Soo', 'Kang Tae-Shik'].includes(n) || n.startsWith('Eco de')) e.tags = [...e.tags.filter((t) => t !== 'nomuerto'), 'humano'];
     });
     g.run.combat.log = [`¡${opts.names.join(', ')} se enfrenta a ti!`];
   }

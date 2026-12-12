@@ -8,7 +8,8 @@ import { CONSUMABLES } from '../data/items';
 import { awakeningFor } from '../data/affinities';
 import { EVENTS } from '../data/events';
 import type { Game } from './game';
-import { rankIndex, extra } from './player';
+import { rankIndex, extra, perkIds, totalStats } from './player';
+import { EVOLUTIONS, SKILL_MASTERY_USES, WEAPON_EFFECTS, WEAPON_GROUPS, WEAPON_EXPERTISE, affinityDomainMul, skillMasteryLevel, weaponExpertise } from '../data/progression';
 import { makeMaterial } from './loot';
 import type { AffinityId, Combatant, CombatContext, CombatState, Rank, Status, StatusId } from './types';
 
@@ -68,8 +69,9 @@ function pickEnemyDef(g: Game, spec: EnemySpec): EnemyDef {
     if (found) return found;
   }
   const ri = rankIndex(spec.rank);
-  const list = (spec.boss ? BOSSES : ENEMIES).filter((e) => rankIndex(e.minRank) <= ri && ri <= rankIndex(e.maxRank));
-  return g.rng.pick(list.length ? list : spec.boss ? BOSSES : ENEMIES);
+  const pool = (spec.boss ? BOSSES : ENEMIES).filter((e) => !e.story);
+  const list = pool.filter((e) => rankIndex(e.minRank) <= ri && ri <= rankIndex(e.maxRank));
+  return g.rng.pick(list.length ? list : pool);
 }
 
 function buildEnemy(g: Game, spec: EnemySpec, i: number): Combatant {
@@ -97,6 +99,7 @@ function buildEnemy(g: Game, spec: EnemySpec, i: number): Combatant {
     tags: def.tags,
     boss: !!bossFlag,
     portrait: spec.mimic ? '📦' : def.icon,
+    art: spec.mimic ? undefined : def.art,
   };
   c.mag = c.atk;
   c.hp = c.maxHp;
@@ -288,6 +291,83 @@ function removeStatus(c: Combatant, id: StatusId): void {
 // Daño
 // =====================================================================
 
+// ===== Progresión: maestría, perks, afinidad innata =====
+function perks(g: Game): Set<string> {
+  return perkIds(totalStats(g.p));
+}
+
+export function skillUses(g: Game, id: string): number {
+  return g.p.skillUses?.[id] ?? 0;
+}
+
+/** Coste real de un ataque (la maestría 2 lo abarata). */
+export function skillCost(g: Game, id: string): number {
+  const s = SKILLS[id];
+  if (!s) return 0;
+  return Math.max(0, s.cost - (s.cost > 0 && skillMasteryLevel(skillUses(g, id)) >= 2 ? 1 : 0));
+}
+
+/** Multiplicador de daño del jugador por progresión (afinidad innata, dominio, maestría, armas, perks). */
+function progressionMul(g: Game, skill: SkillDef, target: Combatant): number {
+  let m = 1;
+  const aff = g.p.primaryAffinity;
+  if (aff === 'fuego') m *= 1.15;
+  if (aff === 'agua' && hasStatus(target, 'mojado')) m *= 1.1;
+  if (aff === 'viento' && (skill.hits ?? 1) > 1) m *= 1.1;
+  if (aff === 'hielo' && hasStatus(target, 'congelado')) m *= 1.25;
+  if (aff === 'luz') m *= 1 + Math.min(3, target.statuses.filter((s) => NEGATIVE.includes(s.id)).length) * 0.08;
+  // Dominio de afinidad
+  let dom = 1;
+  for (const a of g.p.affinities) if (skill.tags.includes(a)) dom = Math.max(dom, affinityDomainMul(g.p.mastery[a] ?? 0));
+  m *= dom;
+  // Maestría del ataque
+  const lvl = skillMasteryLevel(skillUses(g, skill.id));
+  if (lvl >= 1) m *= 1.1;
+  if (lvl >= 3) m *= 1.1;
+  // Dominio del arma (ataques que usan el arma)
+  const w = g.p.equipment.arma;
+  if (w && (skill.scale !== 'mag' || skill.id === 'atacar')) m *= weaponExpertise(g.p.weaponKills?.[w.baseId] ?? 0)?.dmg ?? 1;
+  if (skill.tags.includes('fisico') && perks(g).has('brazo_pesado')) m *= 1.1;
+  return m;
+}
+
+/** Cuenta un uso del ataque; sube maestría y, si toca, evoluciona. */
+function trainSkill(g: Game, combat: CombatState, skill: SkillDef): void {
+  if (skill.id === 'atacar') return;
+  const uses = (g.p.skillUses ??= {});
+  const before = uses[skill.id] ?? 0;
+  uses[skill.id] = before + 1;
+  const lb = skillMasteryLevel(before);
+  const la = skillMasteryLevel(before + 1);
+  if (la > lb) {
+    combat.log.push(`📈 ${skill.name} sube a maestría ${la}.`);
+    const evo = EVOLUTIONS[skill.id];
+    if (la >= SKILL_MASTERY_USES.length && evo && SKILLS[evo]) {
+      const i = g.p.skills.indexOf(skill.id);
+      if (i >= 0 && !g.p.skills.includes(evo)) {
+        g.p.skills[i] = evo;
+        uses[evo] = uses[skill.id];
+        g.resonance(5);
+        g.say('EVOLUCIÓN', [`${skill.name} ha evolucionado en «${SKILLS[evo].name}».`, SKILLS[evo].desc], 'epic');
+      }
+    }
+  }
+}
+
+/** Cuenta una baja con el arma equipada (dominio de armas). */
+function trainWeapon(g: Game, combat: CombatState): void {
+  const w = g.p.equipment.arma;
+  if (!w || !WEAPON_GROUPS[w.baseId]) return;
+  const kills = (g.p.weaponKills ??= {});
+  const before = kills[w.baseId] ?? 0;
+  kills[w.baseId] = before + 1;
+  const t = WEAPON_EXPERTISE.find((x) => before < x.at && before + 1 >= x.at);
+  if (t) {
+    combat.log.push(`🗡 ${t.title} en ${WEAPON_GROUPS[w.baseId].plural}: tu daño con ellas sube.`);
+    g.syncPlayerCombatant();
+  }
+}
+
 function awPassive(g: Game): string | undefined {
   return g.p.awakening ? awakeningFor(g.p.awakening.affinity, g.p.awakening.faction).passiveId : undefined;
 }
@@ -300,7 +380,11 @@ function classPassive(g: Game): string | undefined {
 function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: number, source?: Combatant): number {
   if (target.hp <= 0) return 0; // la transición vivo → muerto ocurre una sola vez
   let dmg = Math.max(1, Math.round(amount));
-  if (target.role === 'player' && awPassive(g) === 'hierro') dmg = Math.round(dmg * 0.75);
+  if (target.role === 'player') {
+    if (awPassive(g) === 'hierro') dmg = Math.round(dmg * 0.75);
+    if (g.p.primaryAffinity === 'tierra') dmg = Math.round(dmg * 0.88);
+    if (perks(g).has('piel_acero')) dmg = Math.round(dmg * 0.92);
+  }
   const shield = target.statuses.find((s) => s.id === 'escudo');
   if (shield) {
     const absorbed = Math.min(shield.power, dmg);
@@ -325,7 +409,8 @@ function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: num
 
 function healUnit(g: Game, c: Combatant, amount: number): number {
   if (c.hp <= 0) return 0;
-  const mul = c.side === 'ally' ? (classPassive(g) === 'gracia' ? 1.25 : 1) * (g.run.combat?.mods.heal ?? 1) : 1;
+  const affHeal = g.p.primaryAffinity === 'agua' || g.p.primaryAffinity === 'luz' ? 1.2 : 1;
+  const mul = c.side === 'ally' ? (classPassive(g) === 'gracia' ? 1.25 : 1) * (g.run.combat?.mods.heal ?? 1) * affHeal : 1;
   const v = Math.round(amount * mul);
   const before = c.hp;
   c.hp = Math.min(c.maxHp, c.hp + v);
@@ -380,10 +465,14 @@ function computeHit(g: Game, combat: CombatState, attacker: Combatant, target: C
     return { dmg: 0, crit: false, miss: true };
   }
   const mods = attacker.side === 'ally' ? combat.mods : {};
+  const atkV = attacker.atk * (mods.atk ?? 1);
+  const magV = attacker.mag * (mods.mag ?? 1);
   let base =
-    skill.scale === 'atk' ? attacker.atk * (mods.atk ?? 1)
-      : skill.scale === 'mag' ? attacker.mag * (mods.mag ?? 1)
-        : ((attacker.atk * (mods.atk ?? 1) + attacker.mag * (mods.mag ?? 1)) / 2) * 1.1;
+    skill.scale === 'atk' ? atkV
+      : skill.scale === 'mag' ? magV
+        : ((atkV + magV) / 2) * 1.1;
+  // Los ataques de afinidad salen de tu atributo más fuerte: un luchador de fuego también quema.
+  if (skill.affinity && attacker.side === 'ally') base = Math.max(base, Math.max(atkV, magV) * 0.95);
   let dmg = base * skill.power * powerMul;
   const tags = skill.tags;
   if (hasStatus(attacker, 'fortalecido')) dmg *= 1.25;
@@ -401,20 +490,49 @@ function computeHit(g: Game, combat: CombatState, attacker: Combatant, target: C
     if (ap === 'escarcha_eterna' && hasStatus(target, 'congelado')) dmg *= 1.4;
     // Equipo con afinidad
     for (const e of Object.values(g.p.equipment)) if (e?.tag && tags.includes(e.tag)) dmg *= 1.1;
+    dmg *= progressionMul(g, skill, target);
+    if (tags.includes('area') && combat.mods.area) dmg *= combat.mods.area;
   }
   // Crítico
-  let critChance = attacker.crit + (tags.includes('critico') ? 15 : 0);
+  let critChance = attacker.crit + (tags.includes('critico') ? 15 : 0) + (attacker.role === 'player' && skillMasteryLevel(skillUses(g, skill.id)) >= 3 ? 10 : 0);
   if (hasStatus(attacker, 'sigilo')) critChance = 100;
   if (attacker.role === 'player' && awPassive(g) === 'resplandor' && hasStatus(target, 'cegado')) critChance = 100;
   if (skill.special === 'assassinate' && hasStatus(attacker, 'sigilo')) dmg *= 1.8;
   if (skill.special === 'execute' && target.hp < target.maxHp * 0.35) dmg *= 2.2;
   const crit = g.rng.chance(critChance / 100);
-  if (crit) dmg *= 1.75;
+  if (crit) dmg *= attacker.role === 'player' && perks(g).has('ojo_critico') ? 1.95 : 1.75;
   // Defensa
   const def = skill.special === 'pierce' ? target.def * 0.4 : target.def;
   dmg *= 60 / (60 + def);
   dmg *= 0.9 + g.rng.next() * 0.2;
   return { dmg: Math.max(1, Math.round(dmg)), crit, miss: false };
+}
+
+/** Estimación del daño de un ataque del jugador contra un objetivo (sin críticos ni sinergias). */
+export function skillPreview(g: Game, id: string, targetUid?: string): { min: number; max: number; critMul: number; crit: number; hits: number } | null {
+  const combat = g.run.combat;
+  const skill = SKILLS[id];
+  if (!combat || !skill || skill.power <= 0) return null;
+  const pl = combat.allies.find((a) => a.role === 'player');
+  const t = enemyAlive(combat).find((e) => e.uid === targetUid) ?? enemyAlive(combat)[0];
+  if (!pl || !t) return null;
+  const mods = combat.mods;
+  const atkV = pl.atk * (mods.atk ?? 1);
+  const magV = pl.mag * (mods.mag ?? 1);
+  let base = skill.scale === 'atk' ? atkV : skill.scale === 'mag' ? magV : ((atkV + magV) / 2) * 1.1;
+  if (skill.affinity) base = Math.max(base, Math.max(atkV, magV) * 0.95);
+  let dmg = base * skill.power;
+  if (hasStatus(pl, 'fortalecido')) dmg *= 1.25;
+  if (hasStatus(pl, 'debil')) dmg *= 0.75;
+  if (hasStatus(t, 'marca')) dmg *= 1.25;
+  if (classPassive(g) === 'arcano' && skill.affinity) dmg *= 1.2;
+  for (const e of Object.values(g.p.equipment)) if (e?.tag && skill.tags.includes(e.tag)) dmg *= 1.1;
+  dmg *= progressionMul(g, skill, t);
+  if (skill.special === 'execute' && t.hp < t.maxHp * 0.35) dmg *= 2.2;
+  const def = skill.special === 'pierce' ? t.def * 0.4 : t.def;
+  dmg *= 60 / (60 + def);
+  const crit = Math.min(100, pl.crit + (skill.tags.includes('critico') ? 15 : 0) + (skillMasteryLevel(skillUses(g, id)) >= 3 ? 10 : 0));
+  return { min: Math.max(1, Math.round(dmg * 0.9)), max: Math.max(1, Math.round(dmg * 1.1)), critMul: perks(g).has('ojo_critico') ? 1.95 : 1.75, crit: Math.round(crit), hits: skill.hits ?? 1 };
 }
 
 function discover(g: Game, id: string): void {
@@ -462,12 +580,14 @@ function synergyApi(g: Game, combat: CombatState, attacker: Combatant, target: C
 }
 
 /** Aplica estados de una habilidad a un objetivo. */
-function applyStatuses(g: Game, combat: CombatState, attacker: Combatant, target: Combatant, list: StatusApply[] | undefined): void {
+function applyStatuses(g: Game, combat: CombatState, attacker: Combatant, target: Combatant, list: StatusApply[] | undefined, chanceBonus = 0): void {
   if (!list) return;
+  const bonus = attacker.role === 'player' && target.side === 'enemy' ? chanceBonus + (perks(g).has('mente_clara') ? 0.1 : 0) : 0;
   for (const st of list) {
-    if (!g.rng.chance(st.chance)) continue;
+    if (!g.rng.chance(Math.min(1, st.chance + bonus))) continue;
     let power = Math.round((st.power ?? 0) * Math.max(attacker.atk, attacker.mag));
     if (st.id === 'quemadura' && attacker.role === 'player' && awPassive(g) === 'llamas_eternas') power = Math.round(power * 1.5);
+    if (st.id === 'quemadura' && attacker.role === 'player' && g.p.primaryAffinity === 'fuego') power = Math.round(power * 1.5);
     addStatus(combat, target, st.id, st.turns, power);
     if (attacker.role === 'player' && target.side === 'enemy') {
       if (st.id === 'congelado' && awPassive(g) === 'glaciar') addStatus(combat, attacker, 'escudo', 3, Math.round(attacker.mag));
@@ -494,7 +614,7 @@ export function skillUsable(g: Game, id: string): { ok: boolean; why?: string } 
   const s = SKILLS[id];
   if (!s) return { ok: false };
   const pl = c.allies[0];
-  if (s.cost > g.p.mp) return { ok: false, why: 'Maná insuficiente' };
+  if (skillCost(g, id) > g.p.mp) return { ok: false, why: 'Maná insuficiente' };
   if ((c.cooldowns[id] ?? 0) > 0) return { ok: false, why: `Recarga ${c.cooldowns[id]}` };
   if (s.special === 'sacrifice' && !c.allies.some((a) => a.role === 'summon' && a.hp > 0) && s.target !== 'all') {
     return { ok: true, why: 'Sin invocación: daño reducido' };
@@ -520,6 +640,10 @@ export function playerAct(g: Game, action: PlayerAction): void {
     switch (action.type) {
       case 'skill':
         useSkill(g, combat, pl, SKILLS[action.id], action.target);
+        if (perks(g).has('doble_paso') && g.rng.chance(0.1) && enemyAlive(combat).length) {
+          combat.log.push('💨 Doble paso: golpeas otra vez.');
+          useSkill(g, combat, pl, SKILLS.atacar, action.target, true);
+        }
         if (pl.role === 'player' && awPassive(g) === 'trueno_celeste' && g.rng.chance(0.2) && enemyAlive(combat).length) {
           combat.log.push('⚡ ¡Trueno celeste! Actúas otra vez.');
           useSkill(g, combat, pl, SKILLS.atacar, action.target, true);
@@ -609,12 +733,14 @@ function pickTarget(_g: Game, combat: CombatState, targetUid?: string): Combatan
 function useSkill(g: Game, combat: CombatState, user: Combatant, skill: SkillDef, targetUid?: string, free = false): void {
   if (!skill) return;
   if (!free) {
-    if (skill.cost > g.p.mp) {
+    const cost = user.role === 'player' ? skillCost(g, skill.id) : skill.cost;
+    if (cost > g.p.mp) {
       combat.log.push('No tienes maná suficiente.');
       return;
     }
-    g.p.mp -= skill.cost;
+    g.p.mp -= cost;
     if (skill.cooldown) combat.cooldowns[skill.id] = skill.cooldown + 1;
+    if (user.role === 'player') trainSkill(g, combat, skill);
   }
   combat.log.push(`Usas ${skill.name}.`);
   const target = pickTarget(g, combat, targetUid);
@@ -672,7 +798,7 @@ function useSkill(g: Game, combat: CombatState, user: Combatant, skill: SkillDef
   const healTargets = skill.target === 'allies' ? allies : [user];
   if (skill.heal) {
     for (const a of healTargets) {
-      const v = healUnit(g, a, user.mag * skill.heal * 1.6 + a.maxHp * 0.05);
+      const v = healUnit(g, a, (user.mag * skill.heal * 1.6 + a.maxHp * 0.05) * (user.role === 'player' && skillMasteryLevel(skillUses(g, skill.id)) >= 1 ? 1.1 : 1));
       if (v) combat.log.push(`💚 ${a.name} +${v}`);
     }
   }
@@ -704,6 +830,15 @@ function useSkill(g: Game, combat: CombatState, user: Combatant, skill: SkillDef
       if (t.hp <= 0) continue;
       hitTarget(g, combat, user, t, effSkill, powerMul);
     }
+    if (skill.special === 'splash' && target) {
+      for (const e of enemyAlive(combat)) {
+        if (e === target) continue;
+        const d = dealDamage(g, combat, e, Math.max(atkOrMag(user) * skill.power * 0.35 * (60 / (60 + e.def)), 1), user);
+        combat.log.push(`💥 Salpica: ${d} a ${e.name}`);
+        if (e.hp > 0 && skill.apply && g.rng.chance(0.5)) applyStatuses(g, combat, user, e, skill.apply.slice(0, 1));
+      }
+    }
+    if (skill.special === 'drain_light') healUnit(g, user, user.maxHp * 0.08);
     if (skill.special === 'spread' && target) {
       for (const st of target.statuses.filter((s) => NEGATIVE.includes(s.id))) {
         for (const e of enemyAlive(combat)) if (e !== target) addStatus(combat, e, st.id, st.turns, st.power);
@@ -742,8 +877,15 @@ function hitTarget(g: Game, combat: CombatState, user: Combatant, t: Combatant, 
   const real = dealDamage(g, combat, t, dmg, user);
   combat.log.push(`${res.crit ? '💥 ' : ''}${real} a ${t.name}${res.crit ? ' (crítico)' : ''}${t.hp <= 0 ? ' — derrotado' : ''}`);
   if (user.role === 'player') {
+    if (t.hp <= 0) trainWeapon(g, combat);
+    // Efecto del arma en ataques que la usan
+    const w = g.p.equipment.arma;
+    const fx = w?.effect ? WEAPON_EFFECTS[w.effect] : undefined;
+    if (fx && t.hp > 0 && (skill.scale !== 'mag' || skill.id === 'atacar')) {
+      applyStatuses(g, combat, user, t, [{ id: fx.status, chance: fx.chance, turns: fx.turns, power: fx.power }]);
+    }
     const ap = awPassive(g);
-    const steal = extra(g.p, 'robo') / 100 + (ap === 'noche' ? 0.2 : 0) + (skill.special === 'drain' ? 0.5 : 0);
+    const steal = extra(g.p, 'robo') / 100 + (ap === 'noche' ? 0.2 : 0) + (skill.special === 'drain' ? 0.5 : 0) + (g.p.primaryAffinity === 'sombra' ? 0.08 : 0);
     if (steal > 0) healUnit(g, user, real * steal);
     if (ap === 'sol_naciente' && skill.tags.includes('fuego')) for (const a of allyAlive(combat)) healUnit(g, a, real * 0.1);
     if (ap === 'tormenta_negra' && res.crit) {
@@ -757,7 +899,11 @@ function hitTarget(g: Game, combat: CombatState, user: Combatant, t: Combatant, 
     if (ap === 'resplandor' && g.rng.chance(0.3)) addStatus(combat, t, 'cegado', 1, 0);
   }
   if (user.role === 'summon' && classPassive(g) === 'espectral') addStatus(combat, t, 'sangrado', 2, Math.round(user.atk * 0.2));
-  if (t.hp > 0) applyStatuses(g, combat, user, t, skill.apply);
+  if (t.hp > 0) applyStatuses(g, combat, user, t, skill.apply, user.role === 'player' && skillMasteryLevel(skillUses(g, skill.id)) >= 2 ? 0.12 : 0);
+}
+
+function atkOrMag(c: Combatant): number {
+  return Math.max(c.atk, c.mag);
 }
 
 function extractShadow(g: Game, combat: CombatState): void {
@@ -865,13 +1011,51 @@ function companionAct(g: Game, combat: CombatState, c: Combatant): void {
   hitTarget(g, combat, c, t, { ...SKILLS.atacar, tags: ['fisico'] }, 1);
 }
 
+/** IA enemiga: elige la intención según la situación (no al azar). */
 function planIntent(g: Game, e: Combatant): void {
   const def = [...ENEMIES, ...BOSSES, FINAL_BOSS, EXAM_GUARD, PUNISH_ENEMY].find((d) => d.id === e.refId);
-  const skills = def?.skills ?? ['golpe'];
-  let id = g.rng.pick(skills);
-  if (id === 'curarse' && e.hp > e.maxHp * 0.7) id = skills.find((s) => s !== 'curarse') ?? 'golpe';
+  const skills = [...new Set(def?.skills ?? ['golpe'])];
+  const combat = g.run.combat;
+  const foes = combat ? allyAlive(combat) : [];
+  const friends = combat ? enemyAlive(combat) : [e];
+  const pl = foes.find((a) => a.role === 'player');
+  const hpPct = e.hp / Math.max(1, e.maxHp);
+  const weakest = foes.reduce<Combatant | undefined>((w, a) => (!w || a.hp / a.maxHp < w.hp / w.maxHp ? a : w), undefined);
+  // Inteligencia: crece con el rango (los goblins de rango E son torpes; los de rango S, no). Los jefes juegan mejor.
+  const rankSmart = [0.3, 0.45, 0.6, 0.72, 0.82, 0.9][Math.min(5, Math.max(0, Math.round((e.level - 1) / 8)))];
+  const smart = Math.min(1, rankSmart + (e.boss ? 0.2 : 0));
+  const weighted = skills.map((id) => {
+    const sk = ENEMY_SKILLS[id] ?? ENEMY_SKILLS.golpe;
+    let w = 10;
+    if (g.rng.chance(smart)) {
+      if (sk.heal) w = hpPct < 0.45 ? 40 : hpPct < 0.7 ? 6 : 0;
+      if (sk.shield) w = hasStatus(e, 'escudo') ? 0 : hpPct < 0.6 ? 26 : 8;
+      if (sk.special === 'grito') w = friends.length > 1 && !friends.every((f) => hasStatus(f, 'fortalecido')) ? 22 : 2;
+      else if (sk.target === 'self' && sk.apply) w = hasStatus(e, sk.apply.id as StatusId) ? 0 : 14;
+      if (sk.target === 'all') w = foes.length >= 2 ? 26 : 12;
+      if (sk.finisher && weakest && weakest.hp / weakest.maxHp < 0.4) w = 45;
+      if (sk.special === 'romper') w = foes.some((a) => hasStatus(a, 'escudo')) ? 40 : 10;
+      if (sk.special === 'disipar') w = pl && pl.statuses.some((s) => POSITIVE.includes(s.id)) ? 40 : 3;
+      if (sk.special === 'drenar') w = hpPct < 0.6 ? 26 : 10;
+      if (sk.apply && sk.target !== 'self' && pl && hasStatus(pl, sk.apply.id as StatusId)) w *= 0.4;
+    } else if (sk.heal && hpPct > 0.7) w = 0;
+    return { value: sk.id, weight: w };
+  }).filter((x) => x.weight > 0);
+  const id = weighted.length ? g.rng.weighted(weighted) : 'golpe';
   const sk = ENEMY_SKILLS[id] ?? ENEMY_SKILLS.golpe;
   e.intent = { skill: sk.id, text: sk.text };
+}
+
+const POSITIVE: StatusId[] = ['fortalecido', 'escudo', 'regeneracion', 'sigilo', 'provocar'];
+
+/** Fase 2 de los jefes: por debajo de la mitad de vida se enfurecen una vez. */
+function bossPhase(combat: CombatState, e: Combatant): void {
+  if (!e.boss || e.hp <= 0 || e.hp > e.maxHp * 0.5 || e.tags.includes('fase2')) return;
+  e.tags = [...e.tags, 'fase2'];
+  e.atk = Math.round(e.atk * 1.15);
+  e.statuses = e.statuses.filter((s) => !NEGATIVE.includes(s.id));
+  addStatus(combat, e, 'fortalecido', 2, 0);
+  combat.log.push(`⚠ ${e.name} entra en furia: se libera de sus estados y golpea más fuerte.`);
 }
 
 function enemiesTurn(g: Game, combat: CombatState): void {
@@ -891,7 +1075,26 @@ function enemiesTurn(g: Game, combat: CombatState): void {
       planIntent(g, e);
       continue;
     }
+    bossPhase(combat, e);
+    enemyAction(g, combat, e);
+    // Jefes en fase 2: 30 % de probabilidad de actuar otra vez
+    if (e.boss && e.tags.includes('fase2') && allyAlive(combat).length && g.rng.chance(0.3)) {
+      planIntent(g, e);
+      combat.log.push(`⚡ ${e.name} vuelve a atacar.`);
+      enemyAction(g, combat, e);
+    }
+    planIntent(g, e);
+  }
+}
+
+function enemyAction(g: Game, combat: CombatState, e: Combatant): void {
+  {
     const sk = ENEMY_SKILLS[e.intent?.skill ?? 'golpe'] ?? ENEMY_SKILLS.golpe;
+    if (sk.special === 'grito') {
+      for (const f of enemyAlive(combat)) addStatus(combat, f, 'fortalecido', 2, 0);
+      combat.log.push(`${e.name} usa ${sk.name}: sus aliados se fortalecen.`);
+      return;
+    }
     if (sk.target === 'self') {
       if (sk.heal) {
         const v = healUnit(g, e, e.maxHp * sk.heal);
@@ -901,11 +1104,21 @@ function enemiesTurn(g: Game, combat: CombatState): void {
       if (sk.apply) addStatus(combat, e, sk.apply.id as StatusId, sk.apply.turns, 0);
       if (!sk.heal) combat.log.push(`${e.name} usa ${sk.name}.`);
     } else {
-      const targets = sk.target === 'all' ? allyAlive(combat) : [enemyTarget(g, combat)];
+      const targets = sk.target === 'all' ? allyAlive(combat) : [enemyTarget(g, combat, sk.finisher)];
       combat.log.push(`${e.name} usa ${sk.name}.`);
       for (const t of targets) {
         if (!t || t.hp <= 0) continue;
-        const pseudo: SkillDef = { ...SKILLS.atacar, power: sk.power, tags: [] };
+        if (sk.special === 'romper' && hasStatus(t, 'escudo')) {
+          removeStatus(t, 'escudo');
+          combat.log.push(`  🛡💥 Rompe el escudo de ${t.name}.`);
+        }
+        if (sk.special === 'disipar') {
+          const had = t.statuses.filter((s) => POSITIVE.includes(s.id));
+          t.statuses = t.statuses.filter((s) => !POSITIVE.includes(s.id));
+          if (had.length) combat.log.push(`  ✖ Anula tus mejoras (${had.map((s) => STATUS_NAMES[s.id].toLowerCase()).join(', ')}).`);
+        }
+        const finisherMul = sk.finisher && t.hp < t.maxHp * 0.4 ? 1.35 : 1;
+        const pseudo: SkillDef = { ...SKILLS.atacar, power: sk.power * finisherMul, tags: [] };
         const res = computeHit(g, combat, e, t, pseudo);
         if (res.miss) {
           combat.log.push(`  ${t.name} esquiva.`);
@@ -915,19 +1128,25 @@ function enemiesTurn(g: Game, combat: CombatState): void {
         if (t.role === 'player' && combat.defending) dmg = Math.round(dmg * 0.6);
         const real = dealDamage(g, combat, t, dmg, e);
         combat.log.push(`  ${res.crit ? '💥 ' : ''}${real} a ${t.name}${t.hp <= 0 ? ' — cae' : ''}`);
+        if (sk.special === 'drenar' && real > 0) healUnit(g, e, real * 0.5);
         if (sk.apply && t.hp > 0 && g.rng.chance(sk.apply.chance)) {
           addStatus(combat, t, sk.apply.id as StatusId, sk.apply.turns, Math.round((sk.apply.power ?? 0) * e.atk));
         }
       }
     }
-    planIntent(g, e);
   }
 }
 
-function enemyTarget(g: Game, combat: CombatState): Combatant {
+/** Objetivo enemigo: respeta la provocación; si no, tiende a rematar al más herido. */
+function enemyTarget(g: Game, combat: CombatState, finisher = false): Combatant {
   const alive = allyAlive(combat);
   const taunt = alive.filter((a) => hasStatus(a, 'provocar'));
   if (taunt.length) return g.rng.pick(taunt);
+  const visible = alive.filter((a) => !hasStatus(a, 'sigilo'));
+  const pool = visible.length ? visible : alive;
+  if (g.rng.chance(finisher ? 0.85 : Math.min(0.4, 0.1 + allyAlive(combat).length * 0.08))) {
+    return pool.reduce((w, a) => (a.hp / a.maxHp < w.hp / w.maxHp ? a : w));
+  }
   return g.rng.weighted(alive.map((a) => ({ value: a, weight: a.role === 'player' ? (hasStatus(a, 'sigilo') ? 1 : 5) : 3 })));
 }
 
@@ -962,7 +1181,10 @@ function endOfRound(g: Game, combat: CombatState): void {
   for (const k of Object.keys(combat.cooldowns)) combat.cooldowns[k] = Math.max(0, combat.cooldowns[k] - 1);
   if (combat.mods.counter) combat.mods.counter--;
   // Regeneración de maná por turno
-  g.p.mp = Math.min(g.d.maxMp, g.p.mp + Math.round(g.d.maxMp * 0.05));
+  const pk = perks(g);
+  g.p.mp = Math.min(g.d.maxMp, g.p.mp + Math.round(g.d.maxMp * (pk.has('flujo_mana') ? 0.08 : 0.05)));
+  const plc = combat.allies.find((a) => a.role === 'player');
+  if (plc && pk.has('regeneracion')) healUnit(g, plc, plc.maxHp * 0.02);
   // Furia: evita combates eternos
   if (combat.turn >= 20) {
     if (combat.turn === 20) combat.log.push('⚠ Los enemigos entran en furia: su ataque crece cada turno.');

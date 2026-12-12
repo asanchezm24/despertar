@@ -1,4 +1,5 @@
 import { CLASSES, NO_CLASS_GROWTH } from '../data/classes';
+import { activePerks, weaponExpertise } from '../data/progression';
 import { RANKS, STAT_KEYS, type Equipment, type Player, type Rank, type StatKey, type Stats } from './types';
 
 export const STAT_NAMES: Record<StatKey, string> = {
@@ -73,10 +74,19 @@ export function derived(p: Player): Derived {
     atk: Math.round((s.fue * 2 + s.agi * 0.5 + wAtk) * awakened * avatar),
     mag: Math.round((s.int * 2 + s.per * 0.5 + wMag) * awakened * avatar),
     def: Math.round((s.vit * 0.7 + s.fue * 0.2 + wDef) * avatar),
-    crit: Math.min(75, 5 + s.agi * 0.35 + s.per * 0.25 + extra(p, 'crit') + (cls?.passive === 'letal' ? 10 : 0)),
-    evasion: Math.min(40, 2 + s.agi * 0.3 + extra(p, 'evasion')),
+    crit: Math.min(80, 5 + s.agi * 0.35 + s.per * 0.25 + extra(p, 'crit') + (cls?.passive === 'letal' ? 10 : 0) + (p.primaryAffinity === 'rayo' ? 10 : 0) + weaponCrit(p)),
+    evasion: Math.min(45, 2 + s.agi * 0.3 + extra(p, 'evasion') + (p.primaryAffinity === 'viento' ? 8 : 0) + (perkIds(s).has('reflejos') ? 5 : 0)),
     agi: s.agi,
   };
+}
+
+export function perkIds(s: Stats): Set<string> {
+  return new Set(activePerks(s).map((x) => x.id));
+}
+
+function weaponCrit(p: Player): number {
+  const w = p.equipment.arma;
+  return w ? (weaponExpertise(p.weaponKills?.[w.baseId] ?? 0)?.crit ?? 0) : 0;
 }
 
 /** Reparte n puntos de stat según un reparto de pesos. Devuelve lo ganado. */

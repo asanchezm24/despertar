@@ -8,6 +8,7 @@ import { AFFINITIES, AFFINITY_IDS, MASTERY_THRESHOLD, awakeningFor } from '../da
 import { BASE_CLASSES, CLASSES, CLASS_REQ, HYBRIDS } from '../data/classes';
 import { CONSUMABLES, RARITY_INFO } from '../data/items';
 import { SKILLS, skillsInPool } from '../data/skills';
+import { WEAPON_EFFECTS, skillMasteryLevel } from '../data/progression';
 import type { TestAnswer } from '../data/test-questions';
 import { EVENTS, type EventChoice, type EventDef } from '../data/events';
 import { Rng } from './rng';
@@ -221,7 +222,7 @@ export class Game {
       id: `run-${Date.now()}`,
       seed: rng.seed,
       day: 1,
-      maxDays: 30,
+      maxDays: RUN_DAYS,
       player,
       companions: [],
       alignment: Math.round(alignment / 2),
@@ -746,7 +747,7 @@ export class Game {
     this.newDayOptions();
     this.maybeNewQuest();
     if (this.run.day >= this.run.maxDays) {
-      this.say('ALERTA DEL SISTEMA', ['Día 30. El Gran Portal se ha abierto sobre la ciudad.', 'No hay vuelta atrás.'], 'bad');
+      this.say('ALERTA DEL SISTEMA', [`Día ${this.run.maxDays}. El Gran Portal se ha abierto sobre la ciudad.`, 'No hay vuelta atrás.'], 'bad');
     }
   }
 
@@ -795,11 +796,12 @@ export class Game {
     }
     opts.push({ id: 'home', action: 'home', label: 'Quedarse en casa', desc: 'Recuperas vida y maná. Sin experiencia.', cost: 1 });
 
-    // Entrenamientos (2 distintos)
+    // Entrenamientos (2 distintos). Con Ímpetu, el primero del día no gasta el día.
     const trainings = this.rng.sample(TRAININGS, 2);
     for (const t of trainings) {
       opts.push({ id: `train_${t.id}`, action: 'train', label: t.label, desc: t.desc, cost: 1, payload: { train: t.id } });
     }
+    this.applyImpetus(opts);
 
     // Portal (casi siempre hay uno; a veces dos)
     const nPortals = this.rng.chance(0.25) ? 2 : this.rng.chance(0.85) ? 1 : 0;
@@ -881,16 +883,36 @@ export class Game {
     return out;
   }
 
+  /** ¿Tiene Ímpetu disponible hoy? (nivel 8 o VIT 16: un entrenamiento extra al día) */
+  hasImpetus(): boolean {
+    return (this.p.level >= IMPETUS_LEVEL || totalStats(this.p).vit >= IMPETUS_VIT) && !this.run.usedToday.includes('impetu');
+  }
+
+  private applyImpetus(opts: DayOption[]): void {
+    const can = this.hasImpetus();
+    for (const o of opts) {
+      if (o.action !== 'train') continue;
+      const t = TRAININGS.find((x) => x.id === o.payload?.train);
+      o.cost = can ? 0 : 1;
+      o.desc = can ? `⚡ Ímpetu: no gasta el día (−40 % EXP). ${t?.desc ?? ''}` : t?.desc ?? o.desc;
+      if (o.payload) o.payload.impetu = can ? 1 : 0;
+    }
+  }
+
   /** El jugador elige una opción del día. */
   chooseDayOption(optId: string): void {
     const opt = this.run.dayOptions.find((o) => o.id === optId);
     if (!opt) return;
     this.run.dayOptions = this.run.dayOptions.filter((o) => o.id !== optId);
+    if (opt.action === 'train' && opt.payload?.impetu) {
+      this.run.usedToday.push('impetu');
+      this.applyImpetus(this.run.dayOptions);
+    }
     if (opt.cost === 0) this.run.counters.days0++;
     this.run.flags.pendingDays = (this.run.flags.pendingDays ?? 0) + opt.cost;
     switch (opt.action) {
       case 'home': return this.doHome();
-      case 'train': return this.doTrain(String(opt.payload!.train ?? opt.payload!.stat));
+      case 'train': return this.doTrain(String(opt.payload!.train ?? opt.payload!.stat), !!opt.payload!.impetu);
       case 'portal':
         return this.enterDungeon(opt.payload!.rank as Rank, opt.payload!.kind as DungeonKind, opt.payload!.element as AffinityId | undefined);
       case 'exam': return this.startExam();
@@ -912,7 +934,7 @@ export class Game {
     if (evs.length && this.rng.chance(0.4)) this.startEvent(this.pickEvents(evs, 1)[0].id);
   }
 
-  private doTrain(id: string): void {
+  private doTrain(id: string, impetus = false): void {
     // (compatibilidad: guardados antiguos llevaban el stat en vez del id)
     const t = TRAININGS.find((x) => x.id === id) ?? TRAININGS.find((x) => x.stat === id)!;
     const tonic = this.run.buffs.tonico ? 2 : 1;
@@ -935,7 +957,7 @@ export class Game {
       gains[k] = this.rng.chance(0.3) ? 2 : 1;
     }
     this.addStats(gains);
-    const exp = this.gainExp((30 + this.p.level * 8) * tonic * (1 + rankIndex(this.p.rank) * 0.05));
+    const exp = this.gainExp((30 + this.p.level * 8) * tonic * (1 + rankIndex(this.p.rank) * 0.05) * (impetus ? 0.6 : 1));
     lines.unshift(t.done);
     lines.push(`+${exp} EXP · ${formatStats(gains)}`);
     this.say('ENTRENAMIENTO', lines, 'good');
@@ -1405,11 +1427,38 @@ export class Game {
     const up = this.rng.chance(0.35) ? 1 : 0;
     const rarity = RARITIES[Math.min(RARITIES.length - 1, ri + up)];
     const lvl = Math.max(1, Math.round(this.p.level * 0.9 + 2));
-    const it = makeEquipment(this.rng, this.uid('i'), lvl, rarity, { slot: a.slot });
+    const it = makeEquipment(this.rng, this.uid('i'), lvl, rarity, { slot: a.slot, baseId: this.rng.pick([a.baseId, b.baseId]) });
     it.plus = Math.floor(Math.max(a.plus, b.plus) / 2);
+    // Herencia: el objeto nuevo puede quedarse con rasgos de los dos que se funden.
+    const inherited: string[] = [];
+    const parents = [a, b];
+    const tagSrc = parents.filter((p) => p.tag);
+    if (tagSrc.length && this.rng.chance(0.7)) {
+      it.tag = this.rng.pick(tagSrc).tag;
+      inherited.push(`afinidad ${AFFINITIES[it.tag as AffinityId]?.name ?? it.tag}`);
+    }
+    const fxSrc = parents.filter((p) => p.effect);
+    if (it.slot === 'arma' && fxSrc.length && this.rng.chance(0.7)) {
+      it.effect = this.rng.pick(fxSrc).effect;
+      inherited.push(WEAPON_EFFECTS[it.effect!].label.toLowerCase());
+    }
+    for (const p of parents) {
+      for (const [k, v] of Object.entries(p.extras) as [keyof Equipment['extras'], number][]) {
+        if (this.rng.chance(0.4) && v > (it.extras[k] ?? 0)) {
+          it.extras[k] = v;
+          inherited.push(`+${v} % ${EXTRA_NAMES[k] ?? k}`);
+        }
+      }
+      for (const [k, v] of Object.entries(p.bonus) as [StatKey, number][]) {
+        if (v > 0 && this.rng.chance(0.3) && v > (it.bonus[k] ?? 0)) {
+          it.bonus[k] = v;
+          inherited.push(`+${v} ${k.toUpperCase()}`);
+        }
+      }
+    }
     this.addItem(it);
     if (up) this.resonance(3);
-    return `Resultado: ${itemName(it)} (${rarity}).`;
+    return `Resultado: ${itemName(it)} (${rarity}).${inherited.length ? ` Hereda: ${inherited.join(', ')}.` : ''}`;
   }
 
   shopStock(): Item[] {
@@ -1740,12 +1789,20 @@ export function isTowerMilestone(floor: number): boolean {
 
 const RARITY_MULS: Record<Rarity, number> = { comun: 1, raro: 1.3, epico: 1.7, legendario: 2.2, mitico: 2.9 };
 
+/** Coste de un ataque fuera de combate (con la rebaja de maestría 2). */
+export function skillCostFor(p: Player, id: string): number {
+  const s = SKILLS[id];
+  if (!s) return 0;
+  return Math.max(0, s.cost - (s.cost > 0 && skillMasteryLevel(p.skillUses?.[id] ?? 0) >= 2 ? 1 : 0));
+}
+
 export function describeBonus(e: Equipment): string {
   const parts: string[] = [];
   const b = formatStats(e.bonus);
   if (b) parts.push(b);
   for (const [k, v] of Object.entries(e.extras)) parts.push(`+${v} % ${EXTRA_NAMES[k] ?? k}`);
   if (e.tag) parts.push(`afín a ${AFFINITIES[e.tag as AffinityId]?.name ?? e.tag}`);
+  if (e.effect && WEAPON_EFFECTS[e.effect]) parts.push(`${WEAPON_EFFECTS[e.effect].label} (${Math.round(WEAPON_EFFECTS[e.effect].chance * 100)} %)`);
   return parts.join(', ') || 'sin bonificaciones';
 }
 
@@ -1768,6 +1825,12 @@ export const TRAININGS: { id: string; stat: string; label: string; desc: string;
   { id: 'auxilios', stat: 'vit', label: 'Primeros auxilios', desc: 'Curar a otros cazadores. +VIT, EXP.', done: 'Ayudas en la enfermería de la Asociación.', incl: { sanador: 3 } },
   { id: 'bestias', stat: 'per', label: 'Cuidar bestias', desc: 'Vínculo con criaturas. +PER, EXP.', done: 'Pasas el día con las bestias domadas del gremio.', incl: { invocador: 3 } },
 ];
+
+/** Duración de la run (día del Gran Portal). */
+export const RUN_DAYS = 35;
+/** Ímpetu: un entrenamiento al día sin gastar el día. */
+export const IMPETUS_LEVEL = 8;
+export const IMPETUS_VIT = 16;
 
 export const PORTAL_INFO: Record<DungeonKind, { name: string; desc: string; enter: string }> = {
   normal: { name: 'Portal', desc: 'Una mazmorra corriente. 1 día.', enter: 'Atraviesas un portal de rango {rank}.' },
