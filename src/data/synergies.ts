@@ -198,11 +198,10 @@ export const SYNERGIES: SynergyDef[] = [
   {
     id: 'combustion', name: 'Combustión', when: 'hit',
     hint: 'Lo que arde, al caer, estalla.', desc: 'Rematar a un enemigo quemado: explota y hiere a los demás.',
-    check: (a) => a.has(a.target, 'quemadura') && a.target.hp <= a.dmg,
-    run: (a) => {
-      for (const e of a.enemies) if (e !== a.target && e.hp > 0) a.hurt(e, Math.round(a.target.maxHp * 0.25 + a.dmg * 0.2));
-      a.log('💥 ¡El enemigo en llamas estalla!');
-    },
+    // Se resuelve al confirmarse la muerte (checkDeath en combat.ts): así cuenta tras escudos,
+    // con daño periódico y en cadena, con una sola explosión por criatura.
+    check: () => false,
+    run: () => {},
   },
   {
     id: 'plaga', name: 'Plaga', when: 'hit',
