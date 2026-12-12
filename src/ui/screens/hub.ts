@@ -28,7 +28,7 @@ function optionCard(app: App, o: DayOption): HTMLElement {
       },
     },
     h('span', { class: 'option-icon' }, ACTION_ICON[o.action] ?? '•'),
-    h('span', { class: 'option-main' }, h('span', { class: 'option-label' }, o.label), h('span', { class: 'option-desc' }, o.desc)),
+    h('span', { class: 'option-main' }, h('span', { class: 'option-label' }, o.label), h('span', { class: 'option-desc' }, o.desc.replace(/\s*\d+ días?\.?$/, '') || '…')),
     costBadge(o.cost),
   );
 }
