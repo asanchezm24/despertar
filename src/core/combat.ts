@@ -24,6 +24,20 @@ export interface EnemySpec {
   mul?: number;
 }
 
+/** Estados de control: se descuentan cuando el afectado tendría su turno, no al cerrar la ronda. */
+const CONTROL: StatusId[] = ['aturdido', 'congelado', 'enraizado'];
+
+function consumeControl(c: Combatant): void {
+  let changed = false;
+  for (const s of c.statuses) {
+    if (CONTROL.includes(s.id)) {
+      s.turns--;
+      changed = true;
+    }
+  }
+  if (changed) c.statuses = c.statuses.filter((s) => s.turns > 0);
+}
+
 const NEGATIVE: StatusId[] = ['sangrado', 'quemadura', 'veneno', 'congelado', 'mojado', 'electrizado', 'aturdido', 'marca', 'debil', 'enraizado', 'cegado'];
 const STATUS_NAMES: Record<StatusId, string> = {
   sangrado: 'sangrado', quemadura: 'quemadura', veneno: 'veneno', congelado: 'congelado', mojado: 'mojado',
@@ -72,8 +86,8 @@ function buildEnemy(g: Game, spec: EnemySpec, i: number): Combatant {
     refId: def.id,
     level: L,
     hp: 0,
-    maxHp: Math.round(def.hp * (27 + 12.6 * L) * (1 + ri * 0.05) * eliteMul),
-    atk: Math.round(def.atk * (5 + 2.3 * L) * (spec.elite ? 1.15 : 1) * Math.sqrt(spec.mul ?? 1)),
+    maxHp: Math.round(def.hp * (26.5 + 12 * L) * (1 + ri * 0.05) * eliteMul),
+    atk: Math.round(def.atk * (5 + 2.2 * L) * (spec.elite ? 1.15 : 1) * Math.sqrt(spec.mul ?? 1)),
     mag: 0,
     def: Math.round(def.def * (2 + 1.2 * L)),
     agi: Math.round(def.agi * (5 + L)),
@@ -284,6 +298,7 @@ function classPassive(g: Game): string | undefined {
 
 /** Aplica daño a un combatiente respetando escudos. Devuelve el daño real. */
 function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: number, source?: Combatant): number {
+  if (target.hp <= 0) return 0; // la transición vivo → muerto ocurre una sola vez
   let dmg = Math.max(1, Math.round(amount));
   if (target.role === 'player' && awPassive(g) === 'hierro') dmg = Math.round(dmg * 0.75);
   const shield = target.statuses.find((s) => s.id === 'escudo');
@@ -302,7 +317,7 @@ function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: num
     checkDeath(g, combat, source);
   }
   if (target.role === 'player' && dmg > 0 && classPassive(g) === 'juramento') {
-    for (const a of allyAlive(combat)) healUnit(g, a, Math.round(a.maxHp * 0.03));
+    for (const a of allyAlive(combat)) healUnit(g, a, Math.round(a.maxHp * 0.05));
   }
   if (target.hp <= 0) checkDeath(g, combat, target);
   return dmg;
@@ -496,7 +511,10 @@ export function playerAct(g: Game, action: PlayerAction): void {
   combat.log.push(`— Turno ${combat.turn} —`);
   combat.defending = false;
 
-  if (hasStatus(pl, 'aturdido') || (hasStatus(pl, 'congelado') && g.rng.chance(0.5))) {
+  const plStunned = hasStatus(pl, 'aturdido') || (hasStatus(pl, 'congelado') && g.rng.chance(0.5));
+  const wasRooted = hasStatus(pl, 'enraizado');
+  consumeControl(pl);
+  if (plStunned) {
     combat.log.push('Estás aturdido y no puedes actuar.');
   } else {
     switch (action.type) {
@@ -524,7 +542,7 @@ export function playerAct(g: Game, action: PlayerAction): void {
         }
         const avgAgi = enemyAlive(combat).reduce((s, e) => s + e.agi, 0) / Math.max(1, enemyAlive(combat).length);
         const chance = Math.max(0.15, Math.min(0.85, 0.45 + (pl.agi - avgAgi) / 100));
-        if (!hasStatus(pl, 'enraizado') && g.rng.chance(chance)) {
+        if (!wasRooted && g.rng.chance(chance)) {
           combat.finished = 'fled';
           combat.log.push('Consigues huir.');
           syncBack(g, combat);
@@ -713,6 +731,7 @@ function hitTarget(g: Game, combat: CombatState, user: Combatant, t: Combatant, 
   if (user.side === 'ally') {
     for (const syn of SYNERGIES.filter((s) => s.when === 'hit')) {
       const api = synergyApi(g, combat, user, t, skill, dmg);
+      api.crit = res.crit;
       if (syn.check(api)) {
         syn.run(api);
         dmg = Math.round(api.dmg);
@@ -775,7 +794,9 @@ function alliesTurn(g: Game, combat: CombatState): void {
   for (const a of [...combat.allies]) {
     if (a.role === 'player' || a.hp <= 0) continue;
     if (!enemyAlive(combat).length) return;
-    if (hasStatus(a, 'aturdido')) continue;
+    const stunned = hasStatus(a, 'aturdido');
+    consumeControl(a);
+    if (stunned) continue;
     const times = a.role === 'summon' ? reps : 1;
     for (let i = 0; i < times; i++) {
       if (!enemyAlive(combat).length) return;
@@ -856,13 +877,16 @@ function planIntent(g: Game, e: Combatant): void {
 function enemiesTurn(g: Game, combat: CombatState): void {
   for (const e of enemyAlive(combat)) {
     if (!allyAlive(combat).length) return;
-    if (hasStatus(e, 'aturdido')) {
+    const stunned = hasStatus(e, 'aturdido');
+    const frozen = hasStatus(e, 'congelado');
+    consumeControl(e);
+    if (stunned) {
       combat.log.push(`${e.name} está aturdido.`);
       planIntent(g, e);
       continue;
     }
     const frozenSkip = awPassive(g) === 'escarcha_eterna' ? 1 : 0.5;
-    if (hasStatus(e, 'congelado') && g.rng.chance(frozenSkip)) {
+    if (frozen && g.rng.chance(frozenSkip)) {
       combat.log.push(`${e.name} está congelado.`);
       planIntent(g, e);
       continue;
@@ -912,9 +936,17 @@ function endOfRound(g: Game, combat: CombatState): void {
   if (awPassive(g) === 'marea_pura') for (const a of allyAlive(combat)) healUnit(g, a, a.maxHp * 0.05);
   for (const c of [...combat.allies, ...combat.enemies]) {
     if (c.hp <= 0) continue;
-    for (const s of c.statuses) tickStatus(g, combat, c, s);
+    for (const s of [...c.statuses]) {
+      if (c.hp <= 0) break; // si un estado lo mata, los demás ya no actúan
+      tickStatus(g, combat, c, s);
+    }
+    if (c.hp <= 0) {
+      c.statuses = [];
+      continue;
+    }
     c.statuses = c.statuses
       .map((s) => {
+        if (CONTROL.includes(s.id)) return s; // se descuentan en el turno del afectado
         const keep = s.id === 'quemadura' && c.side === 'enemy' && awPassive(g) === 'llamas_eternas' && s.turns <= 1;
         return { ...s, turns: keep ? 2 : s.turns - 1 };
       })

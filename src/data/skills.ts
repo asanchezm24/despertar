@@ -181,7 +181,7 @@ const aw = (id: string, name: string, desc: string, o: Opt) => sk('awakening', i
 aw('aw_fuego_m1', 'Llama blanca', 'Fuego que no se apaga.', { cost: 10, power: 2.2, scale: 'mag', tags: ['fuego', 'magico'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 1, turns: 5, power: 0.5 }] });
 aw('aw_fuego_m2', 'Infierno del Monarca', 'Arrasa a todos los enemigos.', { cost: 18, target: 'all', power: 1.8, scale: 'mag', tags: ['fuego', 'area'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 1, turns: 3, power: 0.4 }] });
 aw('aw_fuego_f1', 'Sol naciente', 'Daño y curación a tu grupo.', { cost: 12, power: 1.8, scale: 'mag', tags: ['fuego', 'luz', 'curacion'], affinity: 'fuego', heal: 0.8 });
-aw('aw_fuego_f2', 'Corona solar', 'Escudo de fuego que quema al atacante.', { cost: 12, target: 'allies', shield: 2.2, scale: 'mag', tags: ['fuego', 'escudo', 'contraataque'], affinity: 'fuego' });
+aw('aw_fuego_f2', 'Corona solar', 'Escudo de fuego para todo el grupo.', { cost: 12, target: 'allies', shield: 2.2, scale: 'mag', tags: ['fuego', 'escudo', 'contraataque'], affinity: 'fuego' });
 aw('aw_agua_m1', 'Abismo', 'Ahoga al objetivo.', { cost: 10, power: 2.2, scale: 'mag', tags: ['agua', 'magico'], affinity: 'agua', apply: [{ id: 'mojado', chance: 1, turns: 4 }, { id: 'debil', chance: 1, turns: 2 }] });
 aw('aw_agua_m2', 'Maremoto', 'Inunda el campo.', { cost: 18, target: 'all', power: 1.8, scale: 'mag', tags: ['agua', 'area'], affinity: 'agua', apply: [{ id: 'mojado', chance: 1, turns: 4 }] });
 aw('aw_agua_f1', 'Lluvia purificadora', 'Cura y limpia a todo el grupo.', { cost: 12, target: 'allies', heal: 2.2, scale: 'mag', tags: ['agua', 'curacion', 'purificar'], affinity: 'agua', special: 'cleanse' });

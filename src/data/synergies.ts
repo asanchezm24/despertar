@@ -16,6 +16,8 @@ export interface SynergyApi {
   lastTags: string[];
   /** Daño de este golpe (modificable). */
   dmg: number;
+  /** El golpe ha sido crítico. */
+  crit?: boolean;
   has(c: Combatant, s: StatusId): boolean;
   apply(c: Combatant, s: StatusId, turns: number, power?: number): void;
   remove(c: Combatant, s: StatusId): void;
@@ -202,7 +204,7 @@ export const SYNERGIES: SynergyDef[] = [
   {
     id: 'golpe_gracia', name: 'Golpe de gracia', when: 'hit',
     hint: 'Quien no se mueve no se defiende.', desc: 'Crítico contra un aturdido: daño ×2.',
-    check: (a) => tag(a, 'critico') && a.has(a.target, 'aturdido'),
+    check: (a) => !!a.crit && a.has(a.target, 'aturdido'),
     run: (a) => (a.dmg *= 2),
   },
   {
@@ -255,7 +257,7 @@ export const SYNERGIES: SynergyDef[] = [
   },
   {
     id: 'escudo_espinas', name: 'Escudo de espinas', when: 'cast',
-    hint: 'Defensa y castigo.', desc: 'Contraataque justo tras levantar un escudo: el siguiente golpe se devuelve entero.',
+    hint: 'Defensa y castigo.', desc: 'Contraataque justo tras levantar un escudo: quedas fortalecido 2 turnos.',
     check: (a) => tag(a, 'contraataque') && last(a, 'escudo'),
     run: (a) => a.apply(a.attacker, 'fortalecido', 2),
   },
