@@ -5,3 +5,5 @@ dev-dist/
 # Ilustraciones oficiales: material con derechos, no se versiona
 public/assets/personajes/*
 !public/assets/personajes/LEEME.md
+# Originales de Gemini (2048 px, pesados): copia en D:\backups\despertar\art-raw
+art/raw/
