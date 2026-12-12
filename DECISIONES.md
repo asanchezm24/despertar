@@ -30,7 +30,7 @@ El diseño acordado contigo está en `DISENO.md`.
 - **Herrero**: mejoras +1…+10 con probabilidad decreciente (100 % → 25 %); desde +8, si falla, puede bajar. 10 % de días es un estafador y 20 % está inspirado (+10 %).
 - **Combate**: daño × 60/(60+DEF), crítico ×1,75, ±10 %. A partir del turno 20 los enemigos entran en furia (+8 % de ataque por turno) para que no haya combates eternos.
 - **Enemigos**: su nivel depende de tu nivel y de la diferencia de rango del portal (+2 niveles por rango por encima).
-- **Torre**: se desbloquea tras 10 runs **terminadas** (ganadas o perdidas) y se ofrece al ganar una run. Hay guardián cada 10 pisos y santuario para retirarse; a partir del 100 sigue sin fin. El legado (solo para la siguiente run) va por tramos de 10 pisos: oro y pociones → probabilidad de rareza → +1 rango posible → segunda afinidad → reliquia → más probabilidad de despertar.
+- **Torre**: se desbloquea tras 10 runs **terminadas** (ganadas o perdidas) y se ofrece al ganar una run. Hay guardián cada 10 pisos y santuario para retirarse; a partir del 100 sigue sin fin. El legado (solo para la siguiente run) es acumulativo cada 10 pisos: 10 objeto raro · 20 +1 hueco de consumible · 30 +5 % de rareza · 40 elegir reliquia · 50 mejor rango inicial · 60 +1 clase ofrecida · 70 +1 % de fusión · 80 +3 % de despertar · 90 segunda afinidad · 100 objeto mítico y tirada extra de despertar.
 - **Equilibrio actual** (bot sencillo, 80 runs): ~45 % de victorias, la mayoría de derrotas en el jefe final, un despertar cada ~3 runs y pisos de Torre típicos entre 20 y 70. Una persona debería ganar algo más.
 
 ## Contenido
