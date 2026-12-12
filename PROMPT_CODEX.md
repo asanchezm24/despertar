@@ -3,7 +3,8 @@
 Eres revisor de código y de diseño de juego. Vas a revisar **Despertar**, un roguelike fan (personal, no comercial) inspirado en *Solo Leveling*. Es una PWA para iPhone hecha con Vite 8 + TypeScript (sin framework). La ha programado otra IA (Claude) a partir de un diseño acordado con el usuario.
 
 ## Dónde está todo
-- Repositorio: `/home/adri/workspace/ClaudeCode/despertar` (rama `main`, commits atómicos).
+- Repositorio local: `/home/adri/workspace/ClaudeCode/despertar` (rama `main`, commits atómicos). En GitHub: https://github.com/asanchezm24/despertar
+- Juego publicado (GitHub Pages, se despliega solo con cada push a `main`): https://asanchezm24.github.io/despertar/
 - Diseño acordado con el usuario: `DISENO.md` (es la fuente de verdad sobre lo que el usuario quiere).
 - Decisiones que Claude tomó por su cuenta: `DECISIONES.md`.
 - Notas de memoria de Claude sobre el proyecto (contexto y preferencias del usuario):
@@ -33,7 +34,7 @@ Comandos: `npm test`, `npm run balance` (o `N=80 npm run balance`), `npx tsc --n
    - Los personajes de la serie aparecen en eventos.
 2. **Bugs**: estados imposibles, partidas que se atascan (cola de escenas, combate, `settle()`), datos que no se guardan bien o no se recuperan al recargar, eventos que hacen referencia a ids inexistentes, sinergias que no se pueden activar nunca, habilidades con `special` que el motor no implementa, errores al pasar de un día a otro o al salir y entrar en mazmorras y en la Torre.
 3. **UI/PWA en iPhone**: safe areas, que todo se pueda pulsar con el pulgar, scroll, instalación, funcionamiento offline, actualización del service worker, audio que solo arranca tras un gesto, y las rutas con `BASE_PATH` para GitHub Pages.
-4. **Equilibrio**: ejecuta `npm run balance` y valora la curva de dificultad, el jefe final, la frecuencia de despertares y fusiones y la progresión de la Torre.
+4. **Equilibrio**: el usuario pidió que fuera «algo más difícil, pero no mucho»; ahora el bot gana ~38 % (antes ~45 %). Ejecuta `N=160 npm run balance` y valora la curva de dificultad, el jefe final, la frecuencia de despertares y fusiones y la progresión de la Torre.
 5. **Calidad**: código muerto, duplicado o frágil, tipos `any`, y textos en castellano con erratas.
 
 ## Cómo entregar el resultado
