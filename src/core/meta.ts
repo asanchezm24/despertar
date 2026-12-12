@@ -1,6 +1,5 @@
 // Meta-progreso: lo que persiste entre runs.
 
-import { load, save } from './save';
 import type { AffinityId, Meta } from './types';
 
 export function defaultMeta(): Meta {
@@ -15,21 +14,19 @@ export function defaultMeta(): Meta {
     towerRecord: 0,
     legacyFloor: 0,
     history: [],
+    titles: [],
     settings: { sound: true, haptics: true, textSpeed: 18 },
   };
 }
 
-export function loadMeta(): Meta {
-  const m = load<Meta>('meta');
+/** Completa un meta guardado con los campos nuevos de versiones posteriores. */
+export function normalizeMeta(m: Meta | null): Meta {
   if (!m) return defaultMeta();
   // Rellena campos nuevos si el guardado es de una versión anterior compatible.
   const d = defaultMeta();
   return { ...d, ...m, codex: { ...d.codex, ...m.codex }, settings: { ...d.settings, ...m.settings } };
 }
 
-export function saveMeta(m: Meta): void {
-  save('meta', m);
-}
 
 /** Runs terminadas necesarias para desbloquear la Torre. */
 export const TOWER_UNLOCK_RUNS = 10;

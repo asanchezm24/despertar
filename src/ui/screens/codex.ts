@@ -5,7 +5,6 @@ import { CLASSES } from '../../data/classes';
 import { CHARACTERS } from '../../data/characters';
 import { ENEMIES, BOSSES } from '../../data/enemies';
 import { AFFINITIES } from '../../data/affinities';
-import { defaultMeta, saveMeta } from '../../core/meta';
 import type { App } from '../app';
 import { toast } from '../system-window';
 
@@ -74,10 +73,7 @@ export function settingsScreen(app: App): HTMLElement {
       h('p', { class: 'note' }, 'Todo se guarda en este dispositivo. Borrarlo elimina la partida en curso, el Códice, el historial y el legado.'),
       btn('Borrar todos los datos', () => {
         if (!confirm('¿Borrar TODO el progreso? No se puede deshacer.')) return;
-        localStorage.removeItem('despertar:run');
-        app.meta = defaultMeta();
-        saveMeta(app.meta);
-        app.g = null;
+        app.wipe();
         toast('Datos borrados.');
         app.go('title');
       }, { variant: 'danger' })),

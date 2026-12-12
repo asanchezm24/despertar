@@ -2,8 +2,9 @@
 // guarda tras cada acción.
 
 import { Game } from '../core/game';
-import { loadMeta, saveMeta } from '../core/meta';
-import type { Meta } from '../core/types';
+import { normalizeMeta } from '../core/meta';
+import { read, SAVE_KEY, StaleSaveError, write } from '../core/save';
+import type { Meta, RunState } from '../core/types';
 import { setSoundEnabled, sfx, unlockAudio } from './audio';
 import { haptic, setHapticsEnabled } from './haptics';
 import { titleScreen } from './screens/title';
@@ -22,6 +23,10 @@ import { toast } from './system-window';
 export type View = 'title' | 'creation' | 'codex' | 'history' | 'settings' | 'game';
 export type Overlay = 'inventory' | 'sheet' | 'shop' | 'smith' | 'merchant' | 'codex' | null;
 
+function defaultMetaPlaceholder(): Meta {
+  return normalizeMeta(null);
+}
+
 export class App {
   root: HTMLElement;
   meta: Meta;
@@ -32,10 +37,28 @@ export class App {
 
   constructor(root: HTMLElement) {
     this.root = root;
-    this.meta = loadMeta();
-    this.g = Game.loadRun(this.meta);
+    this.meta = defaultMetaPlaceholder();
+    this.g = null;
+    this.reload();
+    // Audio: iOS exige un gesto; se reintenta en cada toque mientras siga suspendido.
+    for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(ev, () => unlockAudio(), { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) unlockAudio(); });
+    // Otra pestaña ha guardado: recargar el estado bueno en vez de pisarlo después.
+    window.addEventListener('storage', (e) => {
+      if (e.key !== SAVE_KEY) return;
+      this.reload();
+      if (this.view === 'game' && !this.g) this.view = 'title';
+      toast('La partida se ha actualizado desde otra pestaña.');
+      this.render();
+    });
+  }
+
+  /** Carga run + meta desde el guardado (y marca su revisión como la conocida). */
+  reload(): void {
+    const snap = read();
+    this.meta = normalizeMeta(snap.meta);
+    this.g = snap.run ? new Game(snap.run, this.meta) : null;
     this.applySettings();
-    document.addEventListener('pointerdown', () => unlockAudio(), { once: true });
   }
 
   applySettings(): void {
@@ -43,23 +66,56 @@ export class App {
     setHapticsEnabled(this.meta.settings.haptics);
   }
 
+  /** Guarda el estado actual (p. ej. tras cambiar ajustes). */
   saveMeta(): void {
-    saveMeta(this.meta);
+    this.persist(() => write(this.g && this.g.run.phase !== 'ended' ? this.g.run : null, this.meta));
+  }
+
+  /**
+   * Ejecuta una escritura. Si otra pestaña guardó antes, recarga su estado; si falla
+   * (cuota llena…), restaura el estado anterior en memoria. Devuelve si se guardó.
+   */
+  private persist(save: () => void, before?: { run: RunState | null; meta: Meta }): boolean {
+    try {
+      save();
+      return true;
+    } catch (err) {
+      console.error(err);
+      if (err instanceof StaleSaveError) {
+        this.reload();
+        if (!this.g && this.view === 'game') this.view = 'title';
+        toast('Esta pestaña estaba desactualizada: se ha cargado la partida más reciente.');
+      } else {
+        if (before) {
+          this.meta = before.meta;
+          this.g = before.run ? new Game(before.run, this.meta) : null;
+        }
+        toast('No se ha podido guardar: la acción se ha deshecho.');
+      }
+      sfx.error();
+      return false;
+    }
   }
 
   /** Ejecuta una acción sobre la partida, guarda y redibuja. */
   act(fn: (g: Game) => void): void {
     const g = this.g;
     if (!g) return;
+    const before = { run: structuredClone(g.run), meta: structuredClone(this.meta) };
     try {
       fn(g);
       g.settle();
-      g.commit();
     } catch (err) {
+      // Error de lógica: se vuelve al estado anterior sin guardar nada.
       console.error(err);
-      toast('Error del sistema: se ha guardado el estado anterior.');
+      this.meta = before.meta;
+      this.g = new Game(before.run, this.meta);
+      toast('Error del sistema: la acción se ha deshecho.');
       sfx.error();
+      this.render();
+      return;
     }
+    this.persist(() => g.commit(), before);
     this.render();
   }
 
@@ -83,18 +139,43 @@ export class App {
   }
 
   newGame(g: Game): void {
+    const before = { run: null, meta: structuredClone(this.meta) };
+    this.meta = g.meta;
     this.g = g;
-    g.commit();
-    this.view = 'game';
+    if (!this.persist(() => g.commit(), before)) {
+      this.g = null;
+      this.view = 'title';
+    } else {
+      this.view = 'game';
+    }
     this.overlay = null;
     this.render();
   }
 
-  abandonRun(): void {
+  /** Vuelve al título tras una run terminada. */
+  leaveEndedRun(): void {
     this.g = null;
-    localStorage.removeItem('despertar:run');
     this.view = 'title';
     this.render();
+  }
+
+  /** Abandona una run en curso: cuenta como derrota (corta la racha) o, en la Torre, como retirada. */
+  abandonRun(): void {
+    const g = this.g;
+    if (g && g.run.phase !== 'ended') {
+      this.act((gg) => gg.abandon());
+    }
+    this.g = null;
+    this.view = 'title';
+    this.render();
+  }
+
+  /** Borra todo el progreso. */
+  wipe(): void {
+    this.meta = normalizeMeta(null);
+    this.g = null;
+    this.persist(() => write(null, this.meta));
+    this.applySettings();
   }
 
   render(): void {

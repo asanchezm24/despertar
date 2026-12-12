@@ -20,7 +20,7 @@ export function titleScreen(app: App): HTMLElement {
         hint: hasRun ? 'Se perderá la actual' : 'Despertar',
         variant: hasRun ? 'ghost' : 'primary',
         onSelect: () => {
-          if (hasRun && !confirm('Se abandonará la partida en curso. ¿Seguro?')) return;
+          if (hasRun && !confirm(app.g!.run.phase === 'tower' ? 'Saldrás de la Torre con el legado del piso alcanzado. ¿Seguro?' : 'Abandonar cuenta como derrota: se pierde la racha y se registra en el historial. ¿Seguro?')) return;
           if (hasRun) app.abandonRun();
           app.go('creation');
         },

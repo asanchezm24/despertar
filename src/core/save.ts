@@ -1,45 +1,94 @@
-// Guardado local con versión de esquema.
-// - "meta": progreso que persiste entre runs (Códice, victorias, racha, Torre…).
-// - "run": la partida en curso (se borra al morir o terminar).
-// Si cambia la estructura, se sube SAVE_VERSION y se añade una migración.
+// Guardado local: UNA sola instantánea atómica con la run y el meta-progreso.
+// - Una única escritura (setItem) → la run y el meta nunca quedan en revisiones distintas.
+// - Cada escritura sube `rev`. Una pestaña solo puede escribir si parte de la última
+//   revisión que leyó; si otra pestaña escribió antes, se lanza StaleSaveError y la UI
+//   recarga el estado bueno en lugar de pisarlo.
+// Si cambia la estructura, se sube SAVE_VERSION y se añade una migración en `read()`.
 
-const PREFIX = 'despertar:';
-export const SAVE_VERSION = 1;
+import type { Meta, RunState } from './types';
 
-interface Envelope<T> {
+export const SAVE_KEY = 'despertar:save';
+const LEGACY_PREFIX = 'despertar:';
+export const SAVE_VERSION = 2;
+
+export interface Snapshot {
   v: number;
+  rev: number;
   savedAt: string;
-  data: T;
+  run: RunState | null;
+  meta: Meta | null;
 }
 
-export function load<T>(key: string): T | null {
+export class StaleSaveError extends Error {
+  constructor() {
+    super('El guardado ha cambiado en otra pestaña');
+    this.name = 'StaleSaveError';
+  }
+}
+
+/** Revisión que esta pestaña leyó por última vez (o escribió). */
+let knownRev = 0;
+
+export function currentRev(): number {
+  return knownRev;
+}
+
+function parse(raw: string | null): Snapshot | null {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(PREFIX + key);
-    if (!raw) return null;
-    const env = JSON.parse(raw) as Envelope<T>;
-    if (env.v !== SAVE_VERSION) {
-      // Sin migraciones todavía: un guardado de otra versión se ignora.
-      console.warn(`Guardado "${key}" con versión ${env.v}, se esperaba ${SAVE_VERSION}`);
+    const s = JSON.parse(raw) as Snapshot;
+    if (s.v !== SAVE_VERSION) {
+      console.warn(`Guardado con versión ${s.v}, se esperaba ${SAVE_VERSION}`);
       return null;
     }
-    return env.data;
+    return s;
   } catch (err) {
-    console.error(`No se pudo leer el guardado "${key}"`, err);
+    console.error('No se pudo leer el guardado', err);
     return null;
   }
 }
 
-export function save<T>(key: string, data: T): void {
-  const env: Envelope<T> = { v: SAVE_VERSION, savedAt: new Date().toISOString(), data };
-  localStorage.setItem(PREFIX + key, JSON.stringify(env));
+/** Migra el formato v1 (dos claves separadas) a la instantánea única. */
+function migrateV1(): Snapshot | null {
+  const unwrap = <T>(key: string): T | null => {
+    try {
+      const raw = localStorage.getItem(LEGACY_PREFIX + key);
+      if (!raw) return null;
+      const env = JSON.parse(raw) as { v: number; data: T };
+      return env.v === 1 ? env.data : null;
+    } catch {
+      return null;
+    }
+  };
+  const meta = unwrap<Meta>('meta');
+  const run = unwrap<RunState>('run');
+  if (!meta && !run) return null;
+  const snap: Snapshot = { v: SAVE_VERSION, rev: 1, savedAt: new Date().toISOString(), run, meta };
+  localStorage.setItem(SAVE_KEY, JSON.stringify(snap));
+  localStorage.removeItem(LEGACY_PREFIX + 'meta');
+  localStorage.removeItem(LEGACY_PREFIX + 'run');
+  return snap;
 }
 
-export function remove(key: string): void {
-  localStorage.removeItem(PREFIX + key);
+/** Lee la instantánea y la marca como la revisión conocida por esta pestaña. */
+export function read(): Snapshot {
+  const snap = parse(localStorage.getItem(SAVE_KEY)) ?? migrateV1();
+  knownRev = snap?.rev ?? 0;
+  return snap ?? { v: SAVE_VERSION, rev: 0, savedAt: '', run: null, meta: null };
 }
 
-export function has(key: string): boolean {
-  return localStorage.getItem(PREFIX + key) !== null;
+/** Revisión guardada ahora mismo (sin cambiar la conocida). */
+export function storedRev(): number {
+  return parse(localStorage.getItem(SAVE_KEY))?.rev ?? 0;
+}
+
+/** Escribe run + meta de una vez. Lanza StaleSaveError si otra pestaña escribió antes. */
+export function write(run: RunState | null, meta: Meta): number {
+  if (storedRev() !== knownRev) throw new StaleSaveError();
+  const snap: Snapshot = { v: SAVE_VERSION, rev: knownRev + 1, savedAt: new Date().toISOString(), run, meta };
+  localStorage.setItem(SAVE_KEY, JSON.stringify(snap)); // si falla (cuota), knownRev no cambia
+  knownRev = snap.rev;
+  return knownRev;
 }
 
 /** Pide al navegador que no borre los datos (Safari los purga tras días sin uso si no). */

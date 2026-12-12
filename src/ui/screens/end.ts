@@ -46,6 +46,6 @@ export function endScreen(app: App, g: Game): HTMLElement {
         legacyNow.length ? h('li', {}, `Legado para la siguiente run: ${legacyNow.join(' · ')}`) : null,
       ),
     ),
-    btn('Volver al inicio', () => app.abandonRun()),
+    btn('Volver al inicio', () => app.leaveEndedRun()),
   );
 }
