@@ -123,3 +123,20 @@ Todo lo de esta sección lo pidió el usuario. Los números los he decidido yo:
   - Siluetas SVG originales de estilo oscuro (silueta negra, contorno luminoso, ojos brillantes), una por arquetipo y coherentes con el enemigo.
   - Los matones, asaltantes, sectarios y cazadores de los eventos son ahora enemigos humanos propios, que no salen en los portales.
   - No hay generador de imágenes, y copiar el arte del manhwa no es posible por copyright. Si el usuario aporta ilustraciones propias, se pueden poner en `public/assets/`.
+
+## Revisión Codex 2 (13/12/2026)
+
+- **Códigos de guardado**: se valida versión y estructura antes de cargar y se prueba a construir la partida; si falla, no se toca lo guardado. Leer la hora del último guardado o exportar ya no cambia la revisión de la pestaña.
+- **Armas** (pregunta abierta): un ataque usa el arma si es el básico, de escala física o mixto con la etiqueta «físico» (Puño ígneo, Lanza de roca, Cuchilla de viento). Los de sombra mixtos sin «físico» no. El mismo criterio decide daño y crítico del dominio, efecto del arma y bajas que cuentan.
+- Subir de dominio de arma ya no resincroniza la ficha a mitad de combate (no cura).
+- **Jefes**: no actúan si un contraataque los mató; el contraataque solo se aplica si el atacante sigue vivo.
+- **Combustión**: se resuelve al morir un enemigo quemado, sea por golpe, quemadura o daño en cadena. Hace un 30 % de su vida máxima a los demás, una vez por criatura.
+- **Evoluciones**: la base y la evolucionada son la misma línea; la base no vuelve a ofrecerse.
+- **Ímpetu**: el coste se recalcula al pintar el día y al elegir.
+- **Ficha ⓘ**: usa el mismo cálculo que el golpe real (clase, despertar, sigilo, área, prisma) y muestra probabilidad de acertar y de estados al acertar.
+- **Rayo en cadena** (pregunta abierta): golpea primero a enemigos distintos, 3 saltos máximo; solo repite si no quedan más.
+- **Partidas viejas de 30 días** (pregunta abierta): se respetan tal cual.
+- **Actualizar**: solo recarga la pestaña que lo pidió o una que esté en el menú; las demás aplican la versión al volver al menú.
+- **Equilibrio**: Chorro de agua 1,30 → 1,45. Los días 1-3 siempre hay un portal normal de tu rango o inferior. La congelación ya era del 50 %. Balance 160 runs: 48 % de victorias.
+- **Interfaz**: en combate solo maná y pestañas quedan fijos; los ataques tienen su propio scroll. Botón ⓘ de 44 px y enfocable. «Stats» → «Atributos». El nombre de un arma fusionada o reforjada refleja su efecto final.
+- **Arte**: imágenes de Gemini (cuenta Èmfasi) a WebP 256 px con `scripts/import-art.mjs`; prefijos e_/i_/s_/h_ en `art/raw/`. Lo que falta usa SVG o emoji.
