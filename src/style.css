@@ -863,3 +863,25 @@ button.item-row:active, .item-row.selected { border-color: var(--line); backgrou
 
 .end-screen.win .sys-window { --line: var(--gold); }
 .end-screen.lose .sys-window { --line: var(--danger); }
+
+/* ===== Ajustes de accesibilidad táctil (revisión) ===== */
+.mini-btn { min-height: 44px; min-width: 44px; padding: 8px 12px; }
+.tabs button { min-height: 44px; }
+.skill-btn { min-height: 56px; }
+.chip { min-height: 32px; }
+button.chip { min-height: 44px; }
+.bottom-nav button { min-height: 48px; }
+.hud { top: var(--safe-top); }
+.combat-log { min-height: 90px; max-height: 140px; }
+.combat-controls {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 -4px;
+  padding: 8px 4px calc(var(--safe-bottom) + 6px);
+  background: linear-gradient(transparent, rgba(4, 8, 18, 0.96) 14px);
+}
+button, a, input, select { touch-action: manipulation; }

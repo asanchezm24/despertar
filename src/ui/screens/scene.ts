@@ -194,7 +194,6 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
             `${aff.icon} Has despertado como ${def.title}.`,
             `Pasiva: ${def.passive}`,
             `Habilidades: ${def.skills.map((s) => SKILLS[s].name).join(', ')}.`,
-            ...(scene.mega ? ['Tu rango sube de inmediato.'] : []),
           ],
           typeSpeed: speed,
           actions: [{ label: 'Aceptar el poder', onSelect: next }],

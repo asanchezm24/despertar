@@ -1,6 +1,6 @@
 import { h } from '../dom';
 import { bar, statusIcons, characterPortrait, playerPortrait, btn } from '../components';
-import { finishCombat, playerAct, skillUsable, type PlayerAction } from '../../core/combat';
+import { combatItemUsable, finishCombat, playerAct, skillUsable, type PlayerAction } from '../../core/combat';
 import { SKILLS } from '../../data/skills';
 import { CONSUMABLES } from '../../data/items';
 import type { Game } from '../../core/game';
@@ -101,7 +101,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
       { class: 'skill-grid' },
       ...usable.map((i) =>
         i.kind === 'consumible'
-          ? h('button', { class: 'skill-btn item', onclick: () => { tab = 'skills'; act({ type: 'item', id: i.id }); } },
+          ? h('button', { class: 'skill-btn item', disabled: !combatItemUsable(c, i.id), onclick: () => { tab = 'skills'; act({ type: 'item', id: i.id }); } },
             h('span', { class: 'skill-name' }, `${CONSUMABLES[i.id].icon} ${CONSUMABLES[i.id].name}`), h('span', { class: 'skill-meta' }, `×${i.qty}`))
           : null,
       ),
@@ -118,6 +118,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
     enemies,
     log,
     allies,
+    h('div', { class: 'combat-controls' },
     mp,
     h(
       'div',
@@ -128,5 +129,6 @@ export function combatScreen(app: App, g: Game): HTMLElement {
       h('button', { disabled: !c.canFlee, onclick: () => act({ type: 'flee' }) }, '🏃 Huir'),
     ),
     actions,
+    ),
   );
 }

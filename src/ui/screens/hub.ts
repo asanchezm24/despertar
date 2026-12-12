@@ -58,7 +58,7 @@ export function hubScreen(app: App, g: Game): HTMLElement {
     : null;
 
   const used = new Set(r.usedToday);
-  const merchantHere = (r.day * 7 + r.seed) % 3 === 0 || r.flags.merchantDay === r.day;
+  const merchantHere = !!r.merchantHere;
   const services = h(
     'div',
     { class: 'services' },
@@ -85,7 +85,7 @@ export function hubScreen(app: App, g: Game): HTMLElement {
   );
 }
 
-function serviceBtn(app: App, icon: string, label: string, overlay: 'shop' | 'smith' | 'merchant', used: boolean): HTMLElement {
+export function serviceBtn(app: App, icon: string, label: string, overlay: 'shop' | 'smith' | 'merchant', used: boolean): HTMLElement {
   return h(
     'button',
     { class: 'service-btn', onclick: () => app.open(overlay) },

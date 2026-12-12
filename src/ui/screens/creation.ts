@@ -114,7 +114,7 @@ export function creationScreen(app: App): HTMLElement {
       ...extra,
       h('div', { class: 'row' },
         btn('Atrás', () => { d.step = 'identity'; rerender(); }, { variant: 'ghost' }),
-        btn('Empezar el test', () => { d.step = 'test'; sfx.system(); rerender(); }, { disabled: !d.affinity }),
+        btn('Empezar el test', () => { d.step = 'test'; sfx.system(); rerender(); }, { disabled: !d.affinity || (lg.relicChoice && !d.relic) || (lg.secondAffinity && !d.second), hint: (lg.relicChoice && !d.relic) || (lg.secondAffinity && !d.second) ? 'Elige tu legado' : undefined }),
       ),
     );
   }

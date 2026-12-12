@@ -1,7 +1,7 @@
 import { h } from '../dom';
 import { itemRow, panel, btn } from '../components';
 import { toast } from '../system-window';
-import { itemName } from '../../core/loot';
+import { itemIcon, itemName } from '../../core/loot';
 import { RARITY_INFO, MATERIALS } from '../../data/items';
 import type { Game } from '../../core/game';
 import type { Equipment } from '../../core/types';
@@ -30,7 +30,7 @@ export function shopScreen(app: App, g: Game): HTMLElement {
   const sellable = g.p.bag;
   return h('main', { class: 'screen screen-top' },
     head(app, '🧪 Tienda de la Asociación', g),
-    panel('Comprar', ...stock.map((it) => itemRow(it, { right: h('button', { class: 'mini-btn', disabled: g.p.gold < g.priceOf(it), onclick: () => { let m = ''; app.act((gg) => { m = gg.buy(it); markUsed(gg, 'shop'); }); result(m); } }, `🪙${g.priceOf(it)}`) }))),
+    panel('Comprar', ...stock.map((it) => itemRow(it, { right: h('button', { class: 'mini-btn', disabled: g.p.gold < g.priceOf(it) || !g.canAdd(it), onclick: () => { let m = ''; app.act((gg) => { m = gg.buy(it); markUsed(gg, 'shop'); }); result(m); } }, `🪙${g.priceOf(it)}`) }))),
     panel('Vender', ...(sellable.length ? sellable.map((it) => itemRow(it, { right: h('button', { class: 'mini-btn', onclick: () => { let m = ''; app.act((gg) => { m = gg.sell(it.uid); }); result(m); } }, 'Vender') })) : [h('p', { class: 'note' }, 'No tienes nada que vender.')])),
   );
 }
@@ -77,16 +77,30 @@ export function smithScreen(app: App, g: Game): HTMLElement {
 }
 
 export function merchantScreen(app: App, g: Game): HTMLElement {
-  const stock = g.merchantStock();
+  const stock = g.run.merchantHere ? g.merchantStock() : [];
+  const offerRow = (o: (typeof stock)[number]): HTMLElement => {
+    const claimed = RARITY_INFO[o.claimed];
+    const suspicious = g.detectsFake(o.id);
+    const isEquip = o.item.kind === 'equipo';
+    // Solo se muestra lo que el mercader afirma: el equipo no se puede tasar antes de pagar.
+    const row = h('div', { class: 'item-row' },
+      h('span', { class: 'item-icon' }, itemIcon(o.item)),
+      h('span', { class: 'item-main' },
+        h('span', { class: 'item-name' }, itemName(o.item)),
+        h('span', { class: 'item-desc' }, isEquip ? `«${claimed.name}», según el mercader · sin tasar` : `«Auténtico», según el mercader`)),
+      h('span', { class: 'item-right' }, h('button', {
+        class: 'mini-btn',
+        disabled: g.p.gold < o.price || !g.canAdd(o.item),
+        onclick: () => { let m = ''; app.act((gg) => { m = gg.buyFromMerchant(o.id); markUsed(gg, 'merchant'); }); result(m); },
+      }, `🪙${o.price}`)));
+    (row.querySelector('.item-name') as HTMLElement).style.color = claimed.color;
+    return h('div', { class: 'merchant-offer' }, row,
+      !g.canAdd(o.item) ? h('p', { class: 'note' }, 'No te cabe: haz hueco en el inventario.') : null,
+      suspicious ? h('p', { class: 'note' }, h('strong', { class: 'warn' }, '👁 Tu percepción detecta algo raro en esta oferta…')) : null);
+  };
   return h('main', { class: 'screen screen-top' },
     head(app, '🎭 Mercader ambulante', g),
     h('p', { class: 'note' }, '«Género de primera, cazador. Auténtico, te lo juro.»'),
-    panel('Ofertas', ...(stock.length ? stock.map((o, i) => {
-      const suspicious = o.fake && g.detectsFake(i);
-      const claimed = RARITY_INFO[o.claimed];
-      return h('div', { class: 'merchant-offer' },
-        itemRow(o.item, { right: h('button', { class: 'mini-btn', disabled: g.p.gold < o.price, onclick: () => { let m = ''; app.act((gg) => { m = gg.buyFromMerchant(i); markUsed(gg, 'merchant'); }); result(m); } }, `🪙${o.price}`) }),
-        h('p', { class: 'note' }, `Dice que es ${claimed.name.toLowerCase()}.`, suspicious ? h('strong', { class: 'warn' }, ' 👁 Tu percepción detecta algo raro…') : null));
-    }) : [h('p', { class: 'note' }, 'Ya no le queda nada. Se ha ido.')])),
+    panel('Ofertas', ...(stock.length ? stock.map(offerRow) : [h('p', { class: 'note' }, 'Ya no le queda nada. Se ha ido.')])),
   );
 }

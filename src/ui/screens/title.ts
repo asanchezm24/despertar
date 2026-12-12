@@ -1,6 +1,6 @@
 import { h } from '../dom';
 import { systemWindow } from '../system-window';
-import { isIos, isStandalone } from '../../pwa';
+import { applyUpdate, hasUpdate, isIos, isStandalone } from '../../pwa';
 import type { App } from '../app';
 import { sfx } from '../audio';
 
@@ -14,6 +14,7 @@ export function titleScreen(app: App): HTMLElement {
       : ['Has cumplido las condiciones para despertar.', '¿Aceptas convertirte en Cazador?'],
     typeSpeed: app.meta.settings.textSpeed,
     actions: [
+      ...(hasUpdate() ? [{ label: '⬆ Actualizar el juego', hint: 'Versión nueva lista', onSelect: () => applyUpdate() }] : []),
       ...(hasRun ? [{ label: 'Continuar', hint: `Día ${app.g!.run.day}`, onSelect: () => { sfx.select(); app.go('game'); } }] : []),
       {
         label: 'Nueva partida',

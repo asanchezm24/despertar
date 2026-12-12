@@ -24,9 +24,9 @@ function manaParticles(): HTMLElement {
 
 const app = document.getElementById('app')!;
 document.body.prepend(manaParticles());
-setupPwa();
 void requestPersistence();
 const game = new App(app);
 game.render();
+setupPwa(() => { if (game.view !== 'game') game.render(); });
 // Depuración desde la consola del navegador.
 (window as unknown as { despertar: App }).despertar = game;

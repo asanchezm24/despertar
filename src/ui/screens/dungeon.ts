@@ -1,7 +1,13 @@
 import { h } from '../dom';
 import { hud, btn } from '../components';
-import { bottomNav } from './hub';
-import { PORTAL_INFO, type Game } from '../../core/game';
+import { bottomNav, serviceBtn } from './hub';
+import { isTowerMilestone, PORTAL_INFO, type Game } from '../../core/game';
+
+function nextMilestone(floor: number): number {
+  let f = floor + 1;
+  while (!isTowerMilestone(f)) f++;
+  return f;
+}
 import { AFFINITIES } from '../../data/affinities';
 import type { RoomType } from '../../core/types';
 import type { App } from '../app';
@@ -71,10 +77,16 @@ export function towerScreen(app: App, g: Game): HTMLElement {
       'div',
       { class: 'dungeon-head' },
       h('div', { class: 'dungeon-title' }, `🗼 LA TORRE · piso ${t.floor}`),
-      h('div', { class: 'dungeon-sub' }, `Récord: ${app.meta.towerRecord} · siguiente guardián en el piso ${Math.ceil((t.floor + 1) / 10) * 10}`),
+      h('div', { class: 'dungeon-sub' }, `Récord: ${app.meta.towerRecord} · siguiente guardián en el piso ${nextMilestone(t.floor)}`),
     ),
     t.rest
       ? h('div', { class: 'quest-box done' }, h('div', { class: 'quest-title' }, '⛩ SANTUARIO'), h('div', { class: 'quest-text' }, 'Puedes retirarte aquí y conservar tu legado.'))
+      : null,
+    t.rest
+      ? h('div', { class: 'services' },
+        serviceBtn(app, '🧪', 'Tienda', 'shop', g.run.usedToday.includes('shop')),
+        serviceBtn(app, '⚒️', 'Herrero', 'smith', g.run.usedToday.includes('smith')),
+        g.run.merchantHere ? serviceBtn(app, '🎭', 'Mercader', 'merchant', g.run.usedToday.includes('merchant')) : null)
       : null,
     h('h2', { class: 'section-title' }, `PISO ${t.floor + 1}`),
     h('div', { class: 'option-list' }, ...t.choices.map((c) => roomCard(app, c, true, () => app.act((gg) => gg.enterTowerFloor(c))))),
