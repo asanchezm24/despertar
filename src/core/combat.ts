@@ -72,8 +72,8 @@ function buildEnemy(g: Game, spec: EnemySpec, i: number): Combatant {
     refId: def.id,
     level: L,
     hp: 0,
-    maxHp: Math.round(def.hp * (26 + 12 * L) * (1 + ri * 0.05) * eliteMul),
-    atk: Math.round(def.atk * (5 + 2.2 * L) * (spec.elite ? 1.15 : 1) * Math.sqrt(spec.mul ?? 1)),
+    maxHp: Math.round(def.hp * (27 + 12.6 * L) * (1 + ri * 0.05) * eliteMul),
+    atk: Math.round(def.atk * (5 + 2.3 * L) * (spec.elite ? 1.15 : 1) * Math.sqrt(spec.mul ?? 1)),
     mag: 0,
     def: Math.round(def.def * (2 + 1.2 * L)),
     agi: Math.round(def.agi * (5 + L)),
@@ -654,7 +654,7 @@ function useSkill(g: Game, combat: CombatState, user: Combatant, skill: SkillDef
     const enemies = enemyAlive(combat);
     let targets: Combatant[] = [];
     if (skill.target === 'all') targets = enemies;
-    else if (skill.target === 'random') targets = Array.from({ length: skill.hits ?? 1 }, () => g.rng.pick(enemies));
+    else if (skill.target === 'random' && enemies.length) targets = Array.from({ length: skill.hits ?? 1 }, () => g.rng.pick(enemies));
     else if (target) targets = Array.from({ length: skill.hits ?? 1 }, () => target);
     if (skill.target === 'all' && (skill.hits ?? 1) > 1) targets = targets.flatMap((t) => Array.from({ length: skill.hits! }, () => t));
     for (const t of targets) {

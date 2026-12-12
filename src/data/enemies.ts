@@ -97,7 +97,7 @@ export const BOSSES: EnemyDef[] = [
 
 /** Jefe del Gran Portal (día 30). */
 export const FINAL_BOSS: EnemyDef = E(
-  'gran_portal', 'Señor del Gran Portal', '🌀', [5.8, 1.75, 1.3, 1.1], ['demonio', 'sombra'],
+  'gran_portal', 'Señor del Gran Portal', '🌀', [6.25, 1.82, 1.33, 1.1], ['demonio', 'sombra'],
   ['devastar', 'ejecutar', 'maldicion', 'furia', 'sombra'], 'E', 'S', { boss: true },
 );
 

@@ -31,7 +31,7 @@ El diseño acordado contigo está en `DISENO.md`.
 - **Combate**: daño × 60/(60+DEF), crítico ×1,75, ±10 %. A partir del turno 20 los enemigos entran en furia (+8 % de ataque por turno) para que no haya combates eternos.
 - **Enemigos**: su nivel depende de tu nivel y de la diferencia de rango del portal (+2 niveles por rango por encima).
 - **Torre**: se desbloquea tras 10 runs **terminadas** (ganadas o perdidas) y se ofrece al ganar una run. Hay guardián cada 10 pisos y santuario para retirarse; a partir del 100 sigue sin fin. El legado (solo para la siguiente run) es acumulativo cada 10 pisos: 10 objeto raro · 20 +1 hueco de consumible · 30 +5 % de rareza · 40 elegir reliquia · 50 mejor rango inicial · 60 +1 clase ofrecida · 70 +1 % de fusión · 80 +3 % de despertar · 90 segunda afinidad · 100 objeto mítico y tirada extra de despertar.
-- **Equilibrio actual** (bot sencillo, 80 runs): ~45 % de victorias, la mayoría de derrotas en el jefe final, un despertar cada ~3 runs y pisos de Torre típicos entre 20 y 70. Una persona debería ganar algo más.
+- **Equilibrio actual** (bot sencillo, 160 runs): ~38 % de victorias (antes ~45 %; el usuario pidió algo más de dificultad, sin pasarse). La mayoría de derrotas son en el jefe final, hay un despertar cada ~3 runs y los pisos de Torre típicos van de 30 a 70.
 
 ## Contenido
 - 8 afinidades, 6 clases base, 8 híbridas, 1 legendaria y 2 ocultas; ~130 habilidades; ~36 sinergias ocultas; 18 enemigos, 9 jefes y el jefe final; 12 personajes de la serie con eventos propios.
