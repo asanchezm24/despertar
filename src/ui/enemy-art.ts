@@ -193,26 +193,28 @@ export function enemyArtId(refId: string, art?: string): string {
 /** Ilustración generada para cada arquetipo (si existe en public/assets/enemigos/). */
 const IMAGE_ALIAS: Record<string, string> = { portal: 'gran_portal' };
 
-function enemyImage(id: string): string | null {
-  const key = IMAGE_ALIAS[id] ?? id;
-  return ENEMY_IMAGES.has(key) ? key : null;
+/** Primero la imagen del enemigo concreto (refId), luego la de su arquetipo. */
+function enemyImage(id: string, refId?: string): string | null {
+  for (const k of [refId, id, IMAGE_ALIAS[id]]) if (k && ENEMY_IMAGES.has(k)) return k;
+  return null;
 }
 
-export function hasEnemyArt(id: string): boolean {
-  return id in ART || enemyImage(id) !== null;
+export function hasEnemyArt(id: string, refId?: string): boolean {
+  return id in ART || enemyImage(id, refId) !== null;
 }
 
-export function enemyArt(id: string, tags: string[], boss = false, size = 56): HTMLElement {
+export function enemyArt(id: string, tags: string[], boss = false, size = 56, refId?: string): HTMLElement {
   const [c, e] = palette(id, tags, boss);
-  const draw = ART[id] ?? ART.portal;
-  const img = enemyImage(id);
+  const img = enemyImage(id, refId);
   const gid = `eg${Math.random().toString(36).slice(2, 8)}`;
+  // Filtro con ID propio por instancia (antes todas compartían «glow» en el mismo documento).
+  const draw = (cc: string, ee: string) => (ART[id] ?? ART.portal)(cc, ee).replaceAll('url(#glow)', `url(#${gid}g)`);
   const el = document.createElement('div');
   el.className = `enemy-art${boss ? ' boss' : ''}`;
   el.innerHTML = `<svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
       <radialGradient id="${gid}" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="${c}" stop-opacity=".28"/><stop offset=".7" stop-color="#0a1020" stop-opacity=".9"/><stop offset="1" stop-color="#05070d"/></radialGradient>
-      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <filter id="${gid}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     </defs>
     <rect width="64" height="64" rx="8" fill="url(#${gid})"/>
     ${img ? '' : draw(c, e)}

@@ -13,22 +13,20 @@ const SIZE = 256;
 const KINDS = {
   enemigos: { margin: 0.04, trim: true },
   objetos: { margin: 0.1, trim: true },
+  invocaciones: { margin: 0.04, trim: true },
   cazadores: { margin: 0, trim: false },
 };
 
-/** Qué es cada original (nombre del archivo sin extensión). */
-const MAP = {
-  goblin: 'enemigos', arana: 'enemigos', gran_portal: 'enemigos',
-  espada: 'objetos', pocion_s: 'objetos', eter: 'objetos',
-  hunter_01: 'cazadores', hunter_02: 'cazadores',
-};
+/** Prefijo del original → categoría: e_goblin.png, i_espada.png, s_lobo.png, h_hunter_01.jpg. */
+const PREFIX = { e: 'enemigos', i: 'objetos', s: 'invocaciones', h: 'cazadores' };
 
-const found = { enemigos: [], objetos: [], cazadores: [] };
+const found = { enemigos: [], objetos: [], invocaciones: [], cazadores: [] };
 
 for (const file of readdirSync(RAW).sort()) {
   if (!/\.(png|jpe?g|webp)$/i.test(file)) continue;
-  const id = basename(file, extname(file));
-  const kind = MAP[id];
+  const m = /^([eish])_(.+)$/.exec(basename(file, extname(file)));
+  const kind = m && PREFIX[m[1]];
+  const id = m?.[2];
   if (!kind) {
     console.warn(`sin categoría: ${file}`);
     continue;
@@ -70,10 +68,13 @@ export const ENEMY_IMAGES = new Set<string>([${list(found.enemigos)}]);
 /** Objetos por baseId (equipo) o id (consumibles y materiales). */
 export const ITEM_IMAGES = new Set<string>([${list(found.objetos)}]);
 
+/** Invocaciones por id (ver data/summons). */
+export const SUMMON_IMAGES = new Set<string>([${list(found.invocaciones)}]);
+
 /** Retratos de cazador, en el orden del selector de creación. */
 export const HUNTER_IMAGES: string[] = [${list(found.cazadores)}];
 
-export function artUrl(kind: 'enemigos' | 'objetos' | 'cazadores', id: string): string {
+export function artUrl(kind: 'enemigos' | 'objetos' | 'invocaciones' | 'cazadores', id: string): string {
   return \`\${import.meta.env.BASE_URL}assets/\${kind}/\${id}.webp\`;
 }
 `,
