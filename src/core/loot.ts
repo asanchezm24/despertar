@@ -26,11 +26,6 @@ export const RANK_LEVEL: Record<Rank, [number, number]> = {
   S: [36, 48],
 };
 
-export function levelForRank(rng: Rng, rank: Rank): number {
-  const [a, b] = RANK_LEVEL[rank];
-  return rng.int(a, b);
-}
-
 const EXTRA_KEYS: ExtraKey[] = ['crit', 'evasion', 'vida', 'mana', 'robo', 'oro', 'exp'];
 
 export function makeEquipment(
@@ -66,13 +61,15 @@ export function makeEquipment(
     const k = rng.pick(STAT_KEYS);
     bonus[k] = (bonus[k] ?? 0) - Math.max(2, Math.round(level / 4));
   }
-  const prefix = rng.pick(ITEM_PREFIXES[rarity]);
+  const fem = !!base.fem;
+  const agree = (w: string) => (fem && !/^del? /.test(w) && w.endsWith('o') ? `${w.slice(0, -1)}a` : w);
+  const prefix = agree(rng.pick(ITEM_PREFIXES[rarity]));
   const tagRoll = rarity !== 'comun' && rng.chance(0.25);
   return {
     uid,
     kind: 'equipo',
     baseId: base.id,
-    name: `${base.name} ${prefix}${cursed ? ' (maldito)' : ''}`,
+    name: `${base.name} ${prefix}${cursed ? (fem ? ' (maldita)' : ' (maldito)') : ''}`,
     slot: base.slot,
     rarity,
     plus: 0,

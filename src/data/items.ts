@@ -11,6 +11,8 @@ export const RARITY_INFO: Record<Rarity, { name: string; color: string; mul: num
 export interface EquipBase {
   id: string;
   name: string;
+  /** Sustantivo femenino (concordancia de los afijos). */
+  fem?: boolean;
   slot: Slot;
   /** Reparto del poder: atk / mag / def (suman ~1). */
   atk: number;
@@ -21,18 +23,18 @@ export interface EquipBase {
 }
 
 export const EQUIP_BASES: EquipBase[] = [
-  { id: 'espada', name: 'Espada', slot: 'arma', atk: 1, mag: 0, def: 0, for: ['guerrero'] },
-  { id: 'hacha', name: 'Hacha', slot: 'arma', atk: 1.15, mag: 0, def: 0, for: ['guerrero'] },
-  { id: 'daga', name: 'Daga', slot: 'arma', atk: 0.9, mag: 0, def: 0, for: ['asesino'] },
+  { id: 'espada', name: 'Espada', fem: true, slot: 'arma', atk: 1, mag: 0, def: 0, for: ['guerrero'] },
+  { id: 'hacha', name: 'Hacha', fem: true, slot: 'arma', atk: 1.15, mag: 0, def: 0, for: ['guerrero'] },
+  { id: 'daga', name: 'Daga', fem: true, slot: 'arma', atk: 0.9, mag: 0, def: 0, for: ['asesino'] },
   { id: 'baculo', name: 'Báculo', slot: 'arma', atk: 0.2, mag: 1, def: 0, for: ['mago', 'invocador'] },
   { id: 'grimorio', name: 'Grimorio', slot: 'arma', atk: 0, mag: 1.1, def: 0, for: ['mago', 'invocador'] },
   { id: 'cetro', name: 'Cetro sagrado', slot: 'arma', atk: 0.3, mag: 0.9, def: 0.1, for: ['sanador'] },
   { id: 'arco', name: 'Arco', slot: 'arma', atk: 1, mag: 0.1, def: 0, for: ['tirador'] },
-  { id: 'lanza', name: 'Lanza', slot: 'arma', atk: 1.05, mag: 0, def: 0.1 },
-  { id: 'cota', name: 'Cota de malla', slot: 'armadura', atk: 0, mag: 0, def: 1.1, for: ['guerrero'] },
-  { id: 'cuero', name: 'Armadura de cuero', slot: 'armadura', atk: 0, mag: 0, def: 0.8, for: ['asesino', 'tirador'] },
-  { id: 'tunica', name: 'Túnica rúnica', slot: 'armadura', atk: 0, mag: 0.3, def: 0.6, for: ['mago', 'sanador', 'invocador'] },
-  { id: 'placas', name: 'Armadura de placas', slot: 'armadura', atk: 0, mag: 0, def: 1.35 },
+  { id: 'lanza', name: 'Lanza', fem: true, slot: 'arma', atk: 1.05, mag: 0, def: 0.1 },
+  { id: 'cota', name: 'Cota de malla', fem: true, slot: 'armadura', atk: 0, mag: 0, def: 1.1, for: ['guerrero'] },
+  { id: 'cuero', name: 'Armadura de cuero', fem: true, slot: 'armadura', atk: 0, mag: 0, def: 0.8, for: ['asesino', 'tirador'] },
+  { id: 'tunica', name: 'Túnica rúnica', fem: true, slot: 'armadura', atk: 0, mag: 0.3, def: 0.6, for: ['mago', 'sanador', 'invocador'] },
+  { id: 'placas', name: 'Armadura de placas', fem: true, slot: 'armadura', atk: 0, mag: 0, def: 1.35 },
   { id: 'anillo', name: 'Anillo', slot: 'accesorio', atk: 0.2, mag: 0.2, def: 0 },
   { id: 'colgante', name: 'Colgante', slot: 'accesorio', atk: 0, mag: 0.3, def: 0.1 },
   { id: 'brazalete', name: 'Brazalete', slot: 'accesorio', atk: 0.3, mag: 0, def: 0.1 },

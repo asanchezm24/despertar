@@ -1,14 +1,14 @@
-import { it } from 'vitest';
+import { expect, it } from 'vitest';
 const store = new Map<string, string>();
-(globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
-import { simulateRun } from '../src/core/autoplay';
+(globalThis as unknown as { localStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+import { simulateRun, type SimResult } from '../src/core/autoplay';
 import { defaultMeta } from '../src/core/meta';
 it('sim', () => {
   const meta = defaultMeta();
   const N = Number(process.env.N ?? 40);
-  const rows: any[] = [];
+  const rows: SimResult[] = [];
   for (let i = 0; i < N; i++) rows.push(simulateRun(meta, 5000 + i));
-  const by = (f: (r: any) => boolean) => rows.filter(f).length;
+  const by = (f: (r: SimResult) => boolean) => rows.filter(f).length;
   const deathDays = rows.filter(r => r.result === 'lose').map(r => r.day).sort((a,b)=>a-b);
   process.stdout.write(`wins ${by(r=>r.result==='win')}/${N} stuck ${by(r=>r.result==='stuck')}\n`);
   process.stdout.write(`death days ${deathDays.join(',')}\n`);
@@ -17,4 +17,5 @@ it('sim', () => {
   process.stdout.write(`classes ${rows.map(r=>r.classId ?? '-').join(',')}\n`);
   process.stdout.write(`awakened ${by(r=>r.awakened)} syn avg ${(rows.reduce((s,r)=>s+r.synergies,0)/N).toFixed(1)} steps avg ${(rows.reduce((s,r)=>s+r.steps,0)/N).toFixed(0)}\n`);
   process.stdout.write(`meta runs ${meta.runsFinished} wins ${meta.wins} tower ${meta.towerUnlocked} rec ${meta.towerRecord} hist towers ${meta.history.map(h=>h.tower ?? '').join(',')}\n`);
+  expect(by((r) => r.result === 'stuck')).toBe(0);
 }, 300000);

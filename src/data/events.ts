@@ -91,6 +91,9 @@ function reward(g: Game, kind: 'gold' | 'item' | 'consumable' | 'exp' | 'stats',
   }
 }
 
+/** Se puede comprar: hay oro y hueco en el inventario. */
+const canBuy = (g: Game, id: string, price: number) => g.p.gold >= price && g.canAdd(makeConsumable('tmp', id, 1));
+
 const leave: EventChoice = { label: 'Marcharse', run: () => ['Decides no meterte.'] };
 
 // ===================================================================
@@ -332,7 +335,7 @@ export const EVENTS: EventDef[] = [
     onWin: (g) => g.say('PELEA', ['La multitud ruge tu nombre.', reward(g, 'gold', 120 + lvl(g) * 15)], 'good'),
   },
   {
-    id: 'anciano', context: 'city', title: 'Un anciano misterioso', option: 'Un anciano te llama', optionDesc: '¿?. 0 días.', cost: 0, rare: true, weight: 0.5,
+    id: 'anciano', context: 'city', title: 'Un anciano misterioso', option: 'Un anciano te llama', optionDesc: 'Un desconocido te hace señas desde un callejón.', cost: 0, rare: true, weight: 0.5,
     text: ['Un anciano con los ojos blancos te agarra de la muñeca. «Tú… tú no eres como los demás.»'],
     choices: [
       {
@@ -424,7 +427,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'luna_roja', context: 'city', title: 'Luna roja', option: 'La luna se ha teñido de rojo', optionDesc: 'Portal rojo de rango superior. 1 día.', cost: 0, minDay: 8, rare: true, weight: 0.5,
+    id: 'luna_roja', context: 'city', title: 'Luna roja', option: 'La luna se ha teñido de rojo', optionDesc: 'Un portal rojo de rango superior (entrar en él cuesta 1 día).', cost: 0, minDay: 8, rare: true, weight: 0.5,
     text: ['Esta noche la luna es roja. Un portal se abre en el parque, rojo como la sangre.'],
     choices: [
       { label: 'Entrar', hint: 'Portal rojo · rango +1', tone: 'bad', run: (g) => { g.run.flags.pendingDays = (g.run.flags.pendingDays ?? 0) + 1; g.enterDungeon(rankAt(rankIndex(g.p.rank) + 1), 'rojo'); return []; } },
@@ -606,7 +609,7 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
-    id: 'c_jinwoo', context: 'city', character: 'sung-jin-woo', title: 'Un hombre de negro', option: 'Una sombra te observa desde un tejado', optionDesc: '¿?. 0 días.', cost: 0, minDay: 12, rare: true, weight: 0.12,
+    id: 'c_jinwoo', context: 'city', character: 'sung-jin-woo', title: 'Un hombre de negro', option: 'Una sombra te observa desde un tejado', optionDesc: 'Alguien de negro no te quita la vista de encima.', cost: 0, minDay: 12, rare: true, weight: 0.12,
     text: ['Un hombre con un abrigo negro te mira desde lo alto. Su sombra se mueve sola.', '«Así que tú también lo oyes… al sistema.»'],
     choices: [
       {
@@ -813,8 +816,8 @@ export const EVENTS: EventDef[] = [
     id: 'd_mercader', context: 'dungeon', title: 'Mercader de mazmorra', weight: 0.6,
     text: ['Un mercader encapuchado vende pociones… dentro de una mazmorra.'],
     choices: [
-      { label: 'Comprar Poción (120)', enabled: (g) => g.p.gold >= 120, run: (g) => { g.p.gold -= 120; g.addItem(makeConsumable(g.uid('i'), 'pocion_m')); return ['Compras una poción a precio de oro.']; } },
-      { label: 'Comprar Éter (90)', enabled: (g) => g.p.gold >= 90, run: (g) => { g.p.gold -= 90; g.addItem(makeConsumable(g.uid('i'), 'eter')); return ['Compras un éter.']; } },
+      { label: 'Comprar Poción (120)', enabled: (g) => canBuy(g, 'pocion_m', 120), run: (g) => { g.p.gold -= 120; g.addItem(makeConsumable(g.uid('i'), 'pocion_m')); return ['Compras una poción a precio de oro.']; } },
+      { label: 'Comprar Éter (90)', enabled: (g) => canBuy(g, 'eter', 90), run: (g) => { g.p.gold -= 90; g.addItem(makeConsumable(g.uid('i'), 'eter')); return ['Compras un éter.']; } },
       leave,
     ],
   },
@@ -916,8 +919,8 @@ export const EVENTS: EventDef[] = [
     id: 'tw_mercader', context: 'tower', title: 'Mercader de la Torre',
     text: ['Un mercader de otro mundo vende pociones a cambio de oro.'],
     choices: [
-      { label: 'Poción mayor (250)', enabled: (g) => g.p.gold >= 250, run: (g) => { g.p.gold -= 250; g.addItem(makeConsumable(g.uid('i'), 'pocion_l')); return ['Compras una poción mayor.']; } },
-      { label: 'Elixir (450)', enabled: (g) => g.p.gold >= 450, run: (g) => { g.p.gold -= 450; g.addItem(makeConsumable(g.uid('i'), 'elixir')); return ['Compras un elixir.']; } },
+      { label: 'Poción mayor (250)', enabled: (g) => canBuy(g, 'pocion_l', 250), run: (g) => { g.p.gold -= 250; g.addItem(makeConsumable(g.uid('i'), 'pocion_l')); return ['Compras una poción mayor.']; } },
+      { label: 'Elixir (450)', enabled: (g) => canBuy(g, 'elixir', 450), run: (g) => { g.p.gold -= 450; g.addItem(makeConsumable(g.uid('i'), 'elixir')); return ['Compras un elixir.']; } },
       leave,
     ],
   },

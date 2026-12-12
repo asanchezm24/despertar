@@ -272,7 +272,9 @@ export interface RunState {
   uidCounter: number;
   /** Escena de mercader/tienda generada para hoy. */
   shopStock?: Item[];
-  merchantStock?: { item: Item; claimed: Rarity; fake: boolean; price: number }[];
+  merchantStock?: { id: string; item: Item; claimed: Rarity; fake: boolean; price: number; notice: number }[];
+  /** El mercader ambulante está hoy (o en este santuario). */
+  merchantHere?: boolean;
   smithToday?: { scam: boolean; bonus: number };
   guildRecruits?: Companion[];
   /** Pasivas temporales activas: id → días restantes. */

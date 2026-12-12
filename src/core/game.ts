@@ -6,11 +6,10 @@
 
 import { AFFINITIES, AFFINITY_IDS, MASTERY_THRESHOLD, awakeningFor } from '../data/affinities';
 import { BASE_CLASSES, CLASSES, CLASS_REQ, HYBRIDS } from '../data/classes';
-import { CONSUMABLES } from '../data/items';
-import { skillsInPool } from '../data/skills';
+import { CONSUMABLES, RARITY_INFO } from '../data/items';
+import { SKILLS, skillsInPool } from '../data/skills';
 import type { TestAnswer } from '../data/test-questions';
-import { EVENTS, type EventDef } from '../data/events';
-import { CHARACTERS } from '../data/characters';
+import { EVENTS, type EventChoice, type EventDef } from '../data/events';
 import { Rng } from './rng';
 import { write } from './save';
 import {
@@ -129,6 +128,10 @@ export class Game {
    */
   settle(): void {
     const r = this.run;
+    if (r.flags.classPending && !r.combat && !r.queue.some((q) => q.type === 'classChange')) {
+      r.flags.classPending = 0;
+      this.queueClassChange();
+    }
     for (let guard = 0; guard < 6; guard++) {
       if (r.queue.length > 0 || r.combat) return;
       if (r.phase === 'dungeon' && r.dungeon && r.dungeon.choices.length === 0) {
@@ -283,6 +286,7 @@ export class Game {
     }
     meta.legacyFloor = 0; // el legado solo dura una run (ya copiado en run.legacyFloor)
 
+    g.prepareServices(0.35);
     g.newDayOptions();
     g.maybeNewQuest();
     return g;
@@ -330,10 +334,12 @@ export class Game {
   }
 
   /** Daño fuera de combate. Nunca mata: deja al menos 1. */
+  /** Daño fuera de combate (nunca mata). Devuelve el daño REAL sufrido. */
   hurt(frac: number): number {
     const dmg = Math.round(this.d.maxHp * frac);
+    const before = this.p.hp;
     this.p.hp = Math.max(1, this.p.hp - dmg);
-    return dmg;
+    return before - this.p.hp;
   }
 
   clampHp(): void {
@@ -362,11 +368,17 @@ export class Game {
   gainExp(n: number): number {
     const v = Math.round(n * (1 + extra(this.p, 'exp') / 100));
     this.p.exp += v;
+    this.processLevels();
+    return v;
+  }
+
+  /** Sube los niveles pendientes. Se para en el nivel 10 hasta elegir clase (el EXP se conserva). */
+  processLevels(): void {
     while (this.p.exp >= expToNext(this.p.level)) {
+      if (this.p.level >= CLASS_CHANGE_LEVEL && !this.p.classId) break;
       this.p.exp -= expToNext(this.p.level);
       this.levelUp();
     }
-    return v;
   }
 
   private levelUp(): void {
@@ -378,7 +390,8 @@ export class Game {
     const options = this.skillOptions(3);
     this.push({ type: 'levelup', level: p.level, options });
     this.say('SUBIDA DE NIVEL', [`Nivel ${p.level}.`, formatStats(gained)], 'good');
-    if (p.level === CLASS_CHANGE_LEVEL && !p.classId) this.queueClassChange();
+    // La elección se prepara al terminar la acción (settle), con todos sus efectos aplicados.
+    if (p.level === CLASS_CHANGE_LEVEL && !p.classId) this.run.flags.classPending = 1;
     if (p.level === RANK_EXAM_LEVEL[rankAt(rankIndex(p.rank) + 1)] && p.rank !== 'S') {
       this.say('SISTEMA', [`Cumples los requisitos para el examen de reevaluación a rango ${rankAt(rankIndex(p.rank) + 1)}.`, 'Aparecerá entre tus opciones del día.']);
     }
@@ -393,6 +406,8 @@ export class Game {
 
   skillOptions(n: number): string[] {
     const learned = new Set(this.p.skills);
+    // No repetir lo que ya se ofrece en otras subidas pendientes
+    for (const q of this.run.queue) if (q.type === 'levelup') for (const o of q.options) learned.add(o);
     const cands: { value: string; weight: number }[] = [];
     for (const { pool, weight } of this.skillPools()) {
       for (const s of skillsInPool(pool)) {
@@ -406,6 +421,11 @@ export class Game {
       const id = this.rng.weighted(cands);
       out.push(id);
       cands.splice(cands.findIndex((c) => c.value === id), 1);
+    }
+    // Si los conjuntos propios se agotan, completar con cualquier habilidad aprendible.
+    if (out.length < n) {
+      const rest = Object.values(SKILLS).filter((s) => !learned.has(s.id) && !out.includes(s.id) && !s.exclusive && s.pool !== 'awakening' && (s.minLevel ?? 0) <= this.p.level && (s.pool === 'generic' || s.pool in AFFINITIES));
+      out.push(...this.rng.sample(rest, n - out.length).map((s) => s.id));
     }
     return out;
   }
@@ -453,14 +473,21 @@ export class Game {
     if (eligible.length === 0) eligible = [scores[0].id];
     const max = 3 + (lg.extraClass ? 1 : 0);
     const options = eligible.slice(0, max);
-    // Fusión de clases: muy rara, solo si optas a 2 o más.
+    // Legado piso 60: si optas a pocas clases, se añade la siguiente más afín.
+    if (lg.extraClass) {
+      const extraCls = scores.find((x) => !options.includes(x.id));
+      if (extraCls && options.length < max) options.push(extraCls.id);
+    }
+    // Fusión de clases: muy rara, solo si optas a 2 o más. Tope total del 3 %
+    // (incluida la legendaria, que es 1/8 de ese presupuesto y exige 3 caminos).
     let fusion: string | undefined;
     if (eligible.length >= 2) {
       const per = totalStats(this.p).per;
-      const chance = 0.015 + 0.006 * (eligible.length - 2) + per / 2500 + lg.fusionBonus + this.run.resonance / 4000;
-      if (eligible.length >= 3 && this.rng.chance(chance / 8)) {
+      const chance = Math.min(0.03, 0.012 + 0.004 * (eligible.length - 2) + per / 4000 + lg.fusionBonus + this.run.resonance / 6000);
+      const roll = this.rng.next();
+      if (eligible.length >= 3 && roll < chance / 8) {
         fusion = 'avatar';
-      } else if (this.rng.chance(chance)) {
+      } else if (roll < chance) {
         const pairs = HYBRIDS.filter((h) => h.parents.every((x) => eligible.includes(x)));
         if (pairs.length) fusion = this.rng.pick(pairs).id;
       }
@@ -474,6 +501,7 @@ export class Game {
     for (const s of cls.grants) this.grantSkill(s);
     if (!this.meta.codex.classes.includes(id)) this.meta.codex.classes.push(id);
     this.fullHeal();
+    this.processLevels(); // niveles que esperaban a la elección de clase
   }
 
   // ===================================================================
@@ -516,9 +544,9 @@ export class Game {
 
   /** Comprueba el mega despertar (tras jefes y eventos muy buenos). */
   checkMega(): void {
-    if (this.p.awakening || this.run.resonance < 120) return;
+    if (this.p.awakening || this.run.resonance < 140) return;
     this.run.megaChecks++;
-    const chance = 0.04 + Math.min(0.06, (this.run.resonance - 120) / 2500);
+    const chance = 0.025 + Math.min(0.035, (this.run.resonance - 140) / 3000);
     if (this.rng.chance(chance)) this.awaken(this.p.primaryAffinity, true);
   }
 
@@ -713,10 +741,8 @@ export class Game {
       this.dailyTick();
     }
     this.run.usedToday = [];
-    this.run.shopStock = undefined;
-    this.run.merchantStock = undefined;
-    this.run.smithToday = undefined;
     this.run.guildRecruits = undefined;
+    this.prepareServices(0.35);
     this.newDayOptions();
     this.maybeNewQuest();
     if (this.run.day >= this.run.maxDays) {
@@ -728,6 +754,7 @@ export class Game {
     const p = this.p;
     p.tempMods = p.tempMods.map((m) => ({ ...m, days: m.days - 1 })).filter((m) => m.days > 0);
     for (const k of Object.keys(this.run.buffs)) {
+      if (k === 'tonico') continue; // carga: dura hasta el próximo entrenamiento
       this.run.buffs[k]--;
       if (this.run.buffs[k] <= 0) delete this.run.buffs[k];
     }
@@ -771,7 +798,7 @@ export class Game {
     // Entrenamientos (2 distintos)
     const trainings = this.rng.sample(TRAININGS, 2);
     for (const t of trainings) {
-      opts.push({ id: `train_${t.stat}`, action: 'train', label: t.label, desc: t.desc, cost: 1, payload: { stat: t.stat } });
+      opts.push({ id: `train_${t.id}`, action: 'train', label: t.label, desc: t.desc, cost: 1, payload: { train: t.id } });
     }
 
     // Portal (casi siempre hay uno; a veces dos)
@@ -863,7 +890,7 @@ export class Game {
     this.run.flags.pendingDays = (this.run.flags.pendingDays ?? 0) + opt.cost;
     switch (opt.action) {
       case 'home': return this.doHome();
-      case 'train': return this.doTrain(opt.payload!.stat as string);
+      case 'train': return this.doTrain(String(opt.payload!.train ?? opt.payload!.stat));
       case 'portal':
         return this.enterDungeon(opt.payload!.rank as Rank, opt.payload!.kind as DungeonKind, opt.payload!.element as AffinityId | undefined);
       case 'exam': return this.startExam();
@@ -885,11 +912,13 @@ export class Game {
     if (evs.length && this.rng.chance(0.4)) this.startEvent(this.pickEvents(evs, 1)[0].id);
   }
 
-  private doTrain(stat: string): void {
-    const t = TRAININGS.find((x) => x.stat === stat)!;
+  private doTrain(id: string): void {
+    // (compatibilidad: guardados antiguos llevaban el stat en vez del id)
+    const t = TRAININGS.find((x) => x.id === id) ?? TRAININGS.find((x) => x.stat === id)!;
     const tonic = this.run.buffs.tonico ? 2 : 1;
     delete this.run.buffs.tonico;
-    const exp = this.gainExp((30 + this.p.level * 8) * tonic * (1 + rankIndex(this.p.rank) * 0.05));
+    // Primero inclinación y atributos; después el EXP (la subida a nivel 10 los tiene en cuenta)
+    for (const [c, n] of Object.entries(t.incl)) this.p.inclination[c as BaseClassId] += n;
     const gains: Partial<Stats> = {};
     const lines: string[] = [];
     if (t.stat === 'afinidad') {
@@ -905,8 +934,8 @@ export class Game {
       const k = t.stat as StatKey;
       gains[k] = this.rng.chance(0.3) ? 2 : 1;
     }
-    for (const [c, n] of Object.entries(t.incl)) this.p.inclination[c as BaseClassId] += n;
     this.addStats(gains);
+    const exp = this.gainExp((30 + this.p.level * 8) * tonic * (1 + rankIndex(this.p.rank) * 0.05));
     lines.unshift(t.done);
     lines.push(`+${exp} EXP · ${formatStats(gains)}`);
     this.say('ENTRENAMIENTO', lines, 'good');
@@ -1002,7 +1031,7 @@ export class Game {
 
   enterDungeon(rank: Rank, kind: DungeonKind, element?: AffinityId): void {
     const rooms: Record<DungeonKind, [number, number]> = {
-      normal: [4, 6], larga: [9, 12], rojo: [6, 8], doble: [5, 6], inestable: [7, 8], elemental: [5, 6], final: [4, 4],
+      normal: [5, 7], larga: [9, 12], rojo: [6, 8], doble: [5, 6], inestable: [7, 8], elemental: [5, 6], final: [4, 4],
     };
     const total = this.rng.int(...rooms[kind]);
     this.run.dungeon = {
@@ -1222,7 +1251,10 @@ export class Game {
 
   startEvent(id: string, vars?: Record<string, string | number>): void {
     const ev = EVENTS.find((e) => e.id === id);
-    if (!ev) return;
+    if (!ev) {
+      console.error(`Evento desconocido: ${id}`);
+      return;
+    }
     if (ev.character) this.meetCharacter(ev.character);
     const v = { ...(vars ?? {}) };
     if (ev.setup) ev.setup(this, v);
@@ -1246,9 +1278,14 @@ export class Game {
     });
   }
 
-  eventChoices(ev: EventDef, vars: Record<string, string | number>) {
+  eventChoices(ev: EventDef, vars: Record<string, string | number>): EventChoice[] {
     const list = typeof ev.choices === 'function' ? ev.choices(this, vars) : ev.choices;
-    return list.filter((c) => !c.visible || c.visible(this, vars));
+    const visible = list.filter((c) => !c.visible || c.visible(this, vars));
+    // Nunca dejar una escena sin salida: si nada está disponible, se puede seguir.
+    if (!visible.some((c) => !c.enabled || c.enabled(this, vars))) {
+      visible.push({ label: 'Seguir adelante', run: () => [] });
+    }
+    return visible;
   }
 
   // ===================================================================
@@ -1294,7 +1331,7 @@ export class Game {
   }
 
   upgradeChance(e: Equipment): number {
-    const table = [1, 1, 0.95, 0.9, 0.8, 0.65, 0.55, 0.45, 0.35, 0.25];
+    const table = [1, 1, 1, 1, 1, 0.8, 0.65, 0.5, 0.38, 0.25]; // sin fallos hasta +5
     const bonus = this.run.smithToday?.bonus ?? 0;
     return Math.min(1, (table[e.plus] ?? 0) + bonus);
   }
@@ -1347,7 +1384,7 @@ export class Game {
     e.bonus = fresh.bonus;
     e.extras = fresh.extras;
     e.cursed = false;
-    e.name = e.name.replace(' (maldito)', '');
+    e.name = e.name.replace(/ \(maldit[oa]\)/, '');
     e.tag = fresh.tag;
     this.clampHp();
     return `Reforjado: ${describeBonus(e)}`;
@@ -1400,10 +1437,7 @@ export class Game {
   buy(it: Item): string {
     const price = this.priceOf(it);
     if (this.p.gold < price) return 'No tienes oro suficiente.';
-    if (it.kind === 'consumible' && this.consumableStacks() >= this.p.consumableSlots && this.countItem(it.id) === 0) {
-      return 'No te quedan huecos de consumibles.';
-    }
-    if (it.kind === 'equipo' && this.p.bag.filter((b) => b.kind === 'equipo').length >= BAG_SIZE) return 'La bolsa está llena.';
+    if (!this.canAdd(it)) return it.kind === 'equipo' ? 'La bolsa está llena.' : 'No te quedan huecos de consumibles.';
     this.p.gold -= price;
     if (it.kind === 'equipo') {
       this.run.shopStock = this.run.shopStock?.filter((s) => s !== it);
@@ -1428,6 +1462,20 @@ export class Game {
     return `Vendes ${itemName(it)} por ${v} de oro.`;
   }
 
+  /**
+   * Genera (y deja guardadas) las existencias del día: tienda, humor del herrero y,
+   * con cierta probabilidad, el mercader. Así abrir una tienda no consume azar.
+   */
+  prepareServices(merchantChance: number): void {
+    this.run.shopStock = undefined;
+    this.run.merchantStock = undefined;
+    this.run.smithToday = undefined;
+    this.shopStock();
+    this.smith();
+    this.run.merchantHere = this.rng.chance(merchantChance);
+    if (this.run.merchantHere) this.merchantStock();
+  }
+
   merchantStock(): NonNullable<RunState['merchantStock']> {
     if (!this.run.merchantStock) {
       const stock: NonNullable<RunState['merchantStock']> = [];
@@ -1437,7 +1485,7 @@ export class Game {
         if (this.rng.chance(0.3)) {
           const id = this.rng.pick(['runa_afinidad', 'piedra_despertar', 'resurreccion', 'elixir', 'pocion_l']);
           const def = CONSUMABLES[id];
-          stock.push({ item: makeConsumable(this.uid('m'), id), claimed: def.rarity, fake, price: Math.round(def.price * (0.7 + this.rng.next() * 0.5)) });
+          stock.push({ id: this.uid('o'), item: makeConsumable(this.uid('m'), id), claimed: def.rarity, fake, price: Math.round(def.price * (0.7 + this.rng.next() * 0.5)), notice: this.rng.next() });
         } else {
           const claimed = rollRarity(this.rng, rankAt(rankIndex(this.p.rank) + 1), 0.8);
           const real: Rarity = fake ? RARITIES[Math.max(0, RARITIES.indexOf(claimed) - this.rng.int(1, 2))] : claimed;
@@ -1446,7 +1494,7 @@ export class Game {
             const shown = makeEquipment(this.rng, this.uid('x'), lvl, claimed, { slot: item.slot });
             item.name = shown.name;
           }
-          stock.push({ item, claimed, fake, price: Math.round(RARITY_MULS[claimed] * RARITY_MULS[claimed] * (25 + lvl * 7)) });
+          stock.push({ id: this.uid('o'), item, claimed, fake, price: Math.round(RARITY_MULS[claimed] * RARITY_MULS[claimed] * (25 + lvl * 7)), notice: this.rng.next() });
         }
       }
       this.run.merchantStock = stock;
@@ -1454,18 +1502,27 @@ export class Game {
     return this.run.merchantStock;
   }
 
-  /** ¿Detecta el jugador que una oferta es falsa? */
-  detectsFake(index: number): boolean {
+  /** ¿Detecta el jugador que una oferta es falsa? (estable por oferta) */
+  detectsFake(offerId: string): boolean {
+    const offer = this.run.merchantStock?.find((o) => o.id === offerId);
+    if (!offer?.fake) return false;
     const per = totalStats(this.p).per;
     const need = 16 + rankIndex(this.p.rank) * 4;
-    // Determinista por oferta para que no cambie al redibujar.
-    return per >= need && (index * 7 + this.run.day) % 10 < 8;
+    return per >= need && (offer.notice ?? 0) < 0.8;
   }
 
-  buyFromMerchant(index: number): string {
-    const offer = this.merchantStock()[index];
+  /** ¿Cabe este objeto? (misma regla para tienda, mercader y eventos) */
+  canAdd(it: Item): boolean {
+    if (it.kind === 'equipo') return this.p.bag.filter((b) => b.kind === 'equipo').length < BAG_SIZE;
+    if (it.kind === 'consumible') return this.countItem(it.id) > 0 || this.consumableStacks() < this.p.consumableSlots;
+    return true;
+  }
+
+  buyFromMerchant(offerId: string): string {
+    const offer = this.merchantStock().find((o) => o.id === offerId);
     if (!offer) return '';
     if (this.p.gold < offer.price) return 'No tienes oro suficiente.';
+    if (!this.canAdd(offer.item)) return 'No te cabe: haz hueco en el inventario primero.';
     this.p.gold -= offer.price;
     this.run.merchantStock = this.merchantStock().filter((o) => o !== offer);
     if (offer.item.kind === 'consumible') {
@@ -1478,7 +1535,7 @@ export class Game {
     }
     this.addItem(offer.item);
     if (offer.fake) {
-      return `Al examinarlo con calma te das cuenta: ${itemName(offer.item)} es ${RARITY_NAMES[(offer.item as Equipment).rarity]}${(offer.item as Equipment).cursed ? ' y está maldito' : ''}. Te han estafado.`;
+      return `Al examinarlo con calma te das cuenta: ${itemName(offer.item)} es ${RARITY_INFO[(offer.item as Equipment).rarity].name.toLowerCase()}${(offer.item as Equipment).cursed ? ' y está maldito' : ''}. Te han estafado.`;
     }
     return `Compras ${itemName(offer.item)}. Parece auténtico.`;
   }
@@ -1645,10 +1702,8 @@ export class Game {
       t.rest = true;
       this.fullHeal();
       // Servicios del santuario: herrero y mercader con existencias nuevas
-      this.run.shopStock = undefined;
-      this.run.merchantStock = undefined;
-      this.run.smithToday = undefined;
       this.run.usedToday = [];
+      this.prepareServices(1);
       this.say(`PISO ${t.floor}`, ['Un santuario de descanso. Recuperas toda la vida y el maná.', 'Hay un herrero y un mercader. Puedes seguir subiendo o retirarte con tu legado.'], 'good');
     }
     t.choices = this.towerChoices();
@@ -1672,14 +1727,6 @@ export class Game {
     this.run.tower = null;
     this.run.phase = 'ended';
   }
-
-  // ===================================================================
-  // Utilidades para eventos
-  // ===================================================================
-
-  randomCharacter(): string {
-    return this.rng.pick(Object.keys(CHARACTERS));
-  }
 }
 
 // ===== Datos auxiliares =====
@@ -1692,7 +1739,6 @@ export function isTowerMilestone(floor: number): boolean {
 }
 
 const RARITY_MULS: Record<Rarity, number> = { comun: 1, raro: 1.3, epico: 1.7, legendario: 2.2, mitico: 2.9 };
-const RARITY_NAMES: Record<Rarity, string> = { comun: 'común', raro: 'raro', epico: 'épico', legendario: 'legendario', mitico: 'mítico' };
 
 export function describeBonus(e: Equipment): string {
   const parts: string[] = [];
@@ -1711,16 +1757,16 @@ function firstAffinitySkill(a: AffinityId): string {
   return skillsInPool(a).find((s) => !s.minLevel)!.id;
 }
 
-export const TRAININGS: { stat: string; label: string; desc: string; done: string; incl: Partial<Record<BaseClassId, number>> }[] = [
-  { stat: 'fue', label: 'Entrenar fuerza', desc: 'Pesas y combate cuerpo a cuerpo. +FUE, EXP.', done: 'Levantas peso hasta que te tiemblan los brazos.', incl: { guerrero: 2 } },
-  { stat: 'agi', label: 'Entrenar agilidad', desc: 'Carreras y reflejos. +AGI, EXP.', done: 'Corres hasta que el mundo se vuelve borroso.', incl: { asesino: 2, tirador: 1 } },
-  { stat: 'int', label: 'Estudiar maná', desc: 'Libros y teoría del maná. +INT, EXP.', done: 'Lees tratados de maná hasta la madrugada.', incl: { mago: 2, invocador: 1 } },
-  { stat: 'vit', label: 'Entrenar resistencia', desc: 'Aguantar golpes y frío. +VIT, EXP.', done: 'Te sometes a un entrenamiento brutal de resistencia.', incl: { guerrero: 1, sanador: 1 } },
-  { stat: 'per', label: 'Entrenar puntería', desc: 'Tiro al blanco y observación. +PER, EXP.', done: 'Horas de tiro al blanco. Ves cosas que antes no veías.', incl: { tirador: 2, invocador: 1 } },
-  { stat: 'afinidad', label: 'Meditar afinidad', desc: 'Dominio de tu afinidad. +INT, dominio, EXP.', done: 'Meditas y sientes tu maná fluir.', incl: { mago: 1, sanador: 1, invocador: 1 } },
-  { stat: 'agi', label: 'Practicar sigilo', desc: 'Moverse sin ser visto. +AGI, EXP.', done: 'Practicas moverte sin hacer ruido.', incl: { asesino: 3 } },
-  { stat: 'vit', label: 'Primeros auxilios', desc: 'Curar a otros cazadores. +VIT, EXP.', done: 'Ayudas en la enfermería de la Asociación.', incl: { sanador: 3 } },
-  { stat: 'per', label: 'Cuidar bestias', desc: 'Vínculo con criaturas. +PER, EXP.', done: 'Pasas el día con las bestias domadas del gremio.', incl: { invocador: 3 } },
+export const TRAININGS: { id: string; stat: string; label: string; desc: string; done: string; incl: Partial<Record<BaseClassId, number>> }[] = [
+  { id: 'fuerza', stat: 'fue', label: 'Entrenar fuerza', desc: 'Pesas y combate cuerpo a cuerpo. +FUE, EXP.', done: 'Levantas peso hasta que te tiemblan los brazos.', incl: { guerrero: 2 } },
+  { id: 'agilidad', stat: 'agi', label: 'Entrenar agilidad', desc: 'Carreras y reflejos. +AGI, EXP.', done: 'Corres hasta que el mundo se vuelve borroso.', incl: { asesino: 2, tirador: 1 } },
+  { id: 'mana', stat: 'int', label: 'Estudiar maná', desc: 'Libros y teoría del maná. +INT, EXP.', done: 'Lees tratados de maná hasta la madrugada.', incl: { mago: 2, invocador: 1 } },
+  { id: 'resistencia', stat: 'vit', label: 'Entrenar resistencia', desc: 'Aguantar golpes y frío. +VIT, EXP.', done: 'Te sometes a un entrenamiento brutal de resistencia.', incl: { guerrero: 1, sanador: 1 } },
+  { id: 'punteria', stat: 'per', label: 'Entrenar puntería', desc: 'Tiro al blanco y observación. +PER, EXP.', done: 'Horas de tiro al blanco. Ves cosas que antes no veías.', incl: { tirador: 2, invocador: 1 } },
+  { id: 'meditar', stat: 'afinidad', label: 'Meditar afinidad', desc: 'Dominio de tu afinidad. +INT, dominio, EXP.', done: 'Meditas y sientes tu maná fluir.', incl: { mago: 1, sanador: 1, invocador: 1 } },
+  { id: 'sigilo', stat: 'agi', label: 'Practicar sigilo', desc: 'Moverse sin ser visto. +AGI, EXP.', done: 'Practicas moverte sin hacer ruido.', incl: { asesino: 3 } },
+  { id: 'auxilios', stat: 'vit', label: 'Primeros auxilios', desc: 'Curar a otros cazadores. +VIT, EXP.', done: 'Ayudas en la enfermería de la Asociación.', incl: { sanador: 3 } },
+  { id: 'bestias', stat: 'per', label: 'Cuidar bestias', desc: 'Vínculo con criaturas. +PER, EXP.', done: 'Pasas el día con las bestias domadas del gremio.', incl: { invocador: 3 } },
 ];
 
 export const PORTAL_INFO: Record<DungeonKind, { name: string; desc: string; enter: string }> = {

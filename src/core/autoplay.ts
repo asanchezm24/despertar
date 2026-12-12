@@ -7,6 +7,7 @@ import { SKILLS } from '../data/skills';
 import { TEST_QUESTIONS, TEST_LENGTH } from '../data/test-questions';
 import { AFFINITY_IDS } from '../data/affinities';
 import { Rng } from './rng';
+import { EVENTS } from '../data/events';
 import type { Meta } from './types';
 
 export interface SimResult {
@@ -61,16 +62,11 @@ function step(g: Game, rng: Rng, tower: boolean): void {
   if (scene) {
     switch (scene.type) {
       case 'event': {
-        const ev = g.eventChoices(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (require_events() as any).find((e: { id: string }) => e.id === scene.eventId),
-          scene.vars ?? {},
-        );
+        const def = EVENTS.find((e) => e.id === scene.eventId);
+        if (!def) throw new Error(`Escena con evento desconocido: ${scene.eventId}`);
+        const ev = g.eventChoices(def, scene.vars ?? {});
         const enabled = ev.map((c, i) => ({ c, i })).filter(({ c }) => !c.enabled || c.enabled(g, scene.vars ?? {}));
-        if (!enabled.length) {
-          g.popScene();
-          return;
-        }
+        if (!enabled.length) throw new Error(`Evento sin opciones: ${scene.eventId}`);
         let pick = rng.pick(enabled);
         if (scene.eventId === 'torre_oferta') pick = enabled[tower ? 0 : 1] ?? enabled[0];
         g.resolveEvent(pick.i);
@@ -189,10 +185,4 @@ function step(g: Game, rng: Rng, tower: boolean): void {
     else pick = rng.pick(opts);
     g.chooseDayOption(pick.id);
   }
-}
-
-// Import diferido para evitar ciclos al cargar.
-import { EVENTS } from '../data/events';
-function require_events() {
-  return EVENTS;
 }
