@@ -6,7 +6,7 @@ import './style.css';
 
 import { setupPwa } from './pwa';
 import { requestPersistence } from './core/save';
-import { titleScreen } from './ui/title-screen';
+import { App } from './ui/app';
 import { h } from './ui/dom';
 
 function manaParticles(): HTMLElement {
@@ -26,4 +26,7 @@ const app = document.getElementById('app')!;
 document.body.prepend(manaParticles());
 setupPwa();
 void requestPersistence();
-titleScreen(app);
+const game = new App(app);
+game.render();
+// Depuración desde la consola del navegador.
+(window as unknown as { despertar: App }).despertar = game;
