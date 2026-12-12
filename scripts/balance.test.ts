@@ -16,6 +16,8 @@ it('sim', () => {
   process.stdout.write(`ranks ${rows.map(r=>r.rank).join('')}\n`);
   process.stdout.write(`classes ${rows.map(r=>r.classId ?? '-').join(',')}\n`);
   process.stdout.write(`awakened ${by(r=>r.awakened)} syn avg ${(rows.reduce((s,r)=>s+r.synergies,0)/N).toFixed(1)} steps avg ${(rows.reduce((s,r)=>s+r.steps,0)/N).toFixed(0)}\n`);
+  const med = (k: string) => { const v = rows.map((r) => r.stats[k]).sort((a, b) => a - b); return `${k} p25 ${v[Math.floor(N * 0.25)]} med ${v[Math.floor(N / 2)]} p75 ${v[Math.floor(N * 0.75)]}`; };
+  process.stdout.write(`stats ${['fue', 'agi', 'int', 'vit', 'per'].map(med).join(' | ')}\n`);
   process.stdout.write(`meta runs ${meta.runsFinished} wins ${meta.wins} tower ${meta.towerUnlocked} rec ${meta.towerRecord} hist towers ${meta.history.map(h=>h.tower ?? '').join(',')}\n`);
   expect(by((r) => r.result === 'stuck')).toBe(0);
 }, 300000);

@@ -1,4 +1,4 @@
-# Prompt para Codex — revisión de «Despertar»
+# Prompt para Codex — segunda revisión de «Despertar»
 
 Eres revisor de código y de diseño de juego. Vas a revisar **Despertar**, un roguelike fan (personal, no comercial) inspirado en *Solo Leveling*. Es una PWA para iPhone hecha con Vite 8 + TypeScript (sin framework). La ha programado otra IA (Claude) a partir de un diseño acordado con el usuario.
 
@@ -22,25 +22,47 @@ Node está en `~/.local/node`. Antes de cada comando:
 `export LD_LIBRARY_PATH=$HOME/.local/node/lib/sys PATH=$HOME/.local/node/bin:$PATH`
 Comandos: `npm test`, `npm run balance` (o `N=80 npm run balance`), `npx tsc --noEmit`, `npm run build`, `npm run dev`.
 
+## Contexto de esta segunda revisión
+Ya hiciste una primera revisión (`REVISION_CODEX.md`, 29 hallazgos). Claude corrigió casi todos; lo que queda pendiente está en `DECISIONES.md` («Cambios tras la revisión de Codex»). Después, el usuario jugó y pidió una segunda ronda de cambios, descritos en `DECISIONES.md` → «Segunda ronda». Resumen:
+- Afinidades equilibradas: los ataques de afinidad escalan con el mejor atributo y cada afinidad principal tiene una pasiva innata (`src/data/progression.ts`).
+- 35 días y «Ímpetu»: un entrenamiento al día sin gastar el día desde el nivel 8 o con VIT 16 (`Game.hasImpetus`/`applyImpetus`).
+- Un ataque en área por afinidad desde el nivel 3, y sinergias en cadena nuevas o mejoradas (`src/data/synergies.ts`).
+- En combate: objetivo visible y ficha de ataque con el botón ⓘ y daño estimado (`skillPreview`).
+- Maestría por uso (8/20/40), evolución de un ataque por afinidad, umbrales de atributos, dominio de afinidad y de armas.
+- Armas con efecto al golpear y fusión con herencia de rasgos.
+- Guardado manual y código de seguridad para exportar e importar (`save.ts`: `exportCode`/`parseCode`).
+- IA enemiga situacional, ataques enemigos nuevos y fase 2 de los jefes (`planIntent`, `enemyAction`, `bossPhase`).
+- Ilustraciones SVG de enemigos por arquetipo (`src/ui/enemy-art.ts`) y enemigos humanos propios para los eventos.
+
 ## Qué tienes que hacer
-1. **Cumplimiento del diseño**: compara `DISENO.md` con el código. Avisa de cualquier punto que no se cumpla. Presta especial atención a:
-   - Sin clase al empezar; la clase se elige al **nivel 10** (nunca por días).
-   - La fusión de clases es muy rara.
-   - Las clases ocultas salen de cadenas de eventos.
-   - La afinidad la elige el jugador y puede despertar otras durante la run.
-   - Monarca/Fragmento depende de la **afinidad**, no de la clase. Su probabilidad sale de las victorias con esa afinidad, la racha de victorias seguidas (se pierde al perder) y la resonancia, más un mega despertar raro.
-   - El coste de tiempo es variable y las mazmorras largas congelan el día.
-   - La Torre se desbloquea tras 10 runs y deja un legado solo para la siguiente run.
-   - Los personajes de la serie aparecen en eventos.
-2. **Bugs**: estados imposibles, partidas que se atascan (cola de escenas, combate, `settle()`), datos que no se guardan bien o no se recuperan al recargar, eventos que hacen referencia a ids inexistentes, sinergias que no se pueden activar nunca, habilidades con `special` que el motor no implementa, errores al pasar de un día a otro o al salir y entrar en mazmorras y en la Torre.
-3. **UI/PWA en iPhone**: safe areas, que todo se pueda pulsar con el pulgar, scroll, instalación, funcionamiento offline, actualización del service worker, audio que solo arranca tras un gesto, y las rutas con `BASE_PATH` para GitHub Pages.
-4. **Equilibrio**: el usuario pidió que fuera «algo más difícil, pero no mucho»; ahora el bot gana ~38 % (antes ~45 %). Ejecuta `N=160 npm run balance` y valora la curva de dificultad, el jefe final, la frecuencia de despertares y fusiones y la progresión de la Torre.
-5. **Calidad**: código muerto, duplicado o frágil, tipos `any`, y textos en castellano con erratas.
+1. **Comprobar las correcciones de la primera revisión**: confirma, punto por punto, que cada hallazgo de `REVISION_CODEX.md` marcado como corregido lo está de verdad, y señala los que no.
+2. **Bugs de lo nuevo**: busca sobre todo:
+   - maestría o evolución que se pierda o se duplique: la evolución sustituye la habilidad en `p.skills` y copia los usos;
+   - Ímpetu que no se reponga cada día o que se pueda usar dos veces;
+   - efectos de arma que salten con ataques mágicos;
+   - sinergias que se disparen sobre enemigos muertos o que se encadenen sin fin;
+   - `planIntent` con listas vacías;
+   - la fase 2 del jefe repetida;
+   - el código de seguridad que no se pueda importar o que deje el estado a medias;
+   - guardados antiguos (`skillUses`/`weaponKills` ausentes, `maxDays` 30).
+3. **Equilibrio**: ejecuta `N=160 npm run balance`. El objetivo es que el jugador se sienta más fuerte (afinidades, progresión) y que el reto se mantenga gracias a la IA y al jefe final: el bot gana ~36 %. Valora:
+   - si alguna afinidad, perk o sinergia está muy por encima de las demás (puedes escribir un script temporal fuera de `src/` que fuerce la afinidad del bot);
+   - si las muertes tempranas (días 1–3) son demasiadas;
+   - si el jefe final es una pared en vez de un reto.
+4. **UI/PWA en iPhone**:
+   - la ficha ⓘ y el botón de ataque no deben pisarse al tocar;
+   - legibilidad de las ilustraciones;
+   - los botones de 44 px;
+   - el guardado manual y el código de seguridad en Safari (portapapeles);
+   - la actualización desde el menú.
+5. **Calidad**: código duplicado entre `skillPreview` y `computeHit`, entre `skillCost` (combat) y `skillCostFor` (game), tipos y textos en castellano.
 
 ## Cómo entregar el resultado
-**No cambies el código.** Escribe un informe `REVISION_CODEX.md` en la raíz del repo con:
-- Una lista numerada de hallazgos ordenada por gravedad (crítico / importante / menor). Cada uno con: archivo:línea, qué pasa, cómo reproducirlo y la corrección que propones.
-- Una sección aparte, **«Recomendaciones extra»**, con mejoras de jugabilidad o contenido para terminar el juego (máx. 10, priorizadas).
-- Una sección **«Dudas para el usuario»** con las decisiones de `DECISIONES.md` que creas que el usuario debería confirmar.
+**No cambies el código.** Escribe `REVISION_CODEX_2.md` en la raíz del repo con:
+- **«Correcciones de la primera revisión»**: tabla con nº de hallazgo, estado (corregido / parcial / no corregido) y nota.
+- **Hallazgos nuevos**, numerados por gravedad (crítico / importante / menor), con archivo:línea, qué pasa, cómo reproducirlo y la corrección propuesta.
+- **«Equilibrio»**: los números de la simulación y tus propuestas concretas, con valores.
+- **«Recomendaciones extra»**: máximo 10, priorizadas.
+- **«Dudas para el usuario»**.
 
 El usuario aprobará qué puntos se corrigen y Claude hará las correcciones.

@@ -2,6 +2,7 @@
 // Usa la misma API que la UI.
 
 import { Game } from './game';
+import { totalStats } from './player';
 import { playerAct, finishCombat, skillUsable } from './combat';
 import { SKILLS } from '../data/skills';
 import { TEST_QUESTIONS, TEST_LENGTH } from '../data/test-questions';
@@ -20,6 +21,8 @@ export interface SimResult {
   steps: number;
   tower?: number;
   synergies: number;
+  /** Stats totales al acabar (para ajustar umbrales). */
+  stats: Record<string, number>;
 }
 
 export function simulateRun(meta: Meta, seed: number, opts: { tower?: boolean; maxSteps?: number } = {}): SimResult {
@@ -53,6 +56,7 @@ export function simulateRun(meta: Meta, seed: number, opts: { tower?: boolean; m
     steps,
     tower: meta.history[0]?.tower,
     synergies: g.run.synergiesFound.length,
+    stats: { ...totalStats(g.p) },
   };
 }
 

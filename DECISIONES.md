@@ -31,7 +31,7 @@ El diseño acordado contigo está en `DISENO.md`.
 - **Combate**: daño × 60/(60+DEF), crítico ×1,75, ±10 %. A partir del turno 20 los enemigos entran en furia (+8 % de ataque por turno) para que no haya combates eternos.
 - **Enemigos**: su nivel depende de tu nivel y de la diferencia de rango del portal (+2 niveles por rango por encima).
 - **Torre**: se desbloquea tras 10 runs **terminadas** (ganadas o perdidas) y se ofrece al ganar una run. Hay guardián cada 10 pisos y santuario para retirarse; a partir del 100 sigue sin fin. El legado (solo para la siguiente run) es acumulativo cada 10 pisos: 10 objeto raro · 20 +1 hueco de consumible · 30 +5 % de rareza · 40 elegir reliquia · 50 mejor rango inicial · 60 +1 clase ofrecida · 70 +1 % de fusión · 80 +3 % de despertar · 90 segunda afinidad · 100 objeto mítico y tirada extra de despertar.
-- **Equilibrio actual** (bot sencillo, 160 runs, tras las correcciones de Codex): ~31 % de victorias. El usuario pidió dos veces «algo más difícil, sin pasarse»: 45 % → 38 % → 31 %.
+- **Equilibrio actual** (bot sencillo, 160 runs): ~36 % de victorias, con todas las mejoras de progresión activas. La dificultad extra sale de la IA enemiga y del jefe final, no de recortar al jugador (lo pidió el usuario).
 
 ## Contenido
 - 8 afinidades, 6 clases base, 8 híbridas, 1 legendaria y 2 ocultas; ~130 habilidades; ~36 sinergias ocultas; 18 enemigos, 9 jefes y el jefe final; 12 personajes de la serie con eventos propios.
@@ -58,3 +58,68 @@ Pendiente (ampliaciones de contenido o decisiones del usuario):
 - **#12**: cazadores de la facción rival y eventos que cambian según tu facción.
 - **#14**: viajes de 2 o más días y encargos de gremio con plazo. La tienda y el herrero siguen permitiendo varias operaciones por visita.
 - **#29**: si se añaden ilustraciones oficiales, la versión pública de GitHub Pages debería seguir con marcadores y usar un despliegue privado para los retratos.
+
+## Segunda ronda (feedback del usuario tras jugar)
+Todo lo de esta sección lo pidió el usuario. Los números los he decidido yo:
+- **Afinidades** (el fuego «no hacía daño»):
+  - Los ataques de afinidad salen ahora de tu mejor atributo: un luchador de fuego con FUE alta también quema fuerte.
+  - Cada afinidad principal tiene una pasiva innata:
+    - fuego: +15 % de daño y quemaduras ×1,5;
+    - agua: +20 % de curación y +10 % de daño contra mojados;
+    - rayo: +10 % de crítico;
+    - tierra: −12 % de daño recibido;
+    - viento: +8 % de evasión y +10 % con golpes múltiples;
+    - hielo: +25 % contra congelados;
+    - luz: +20 % de curación y +8 % por estado del enemigo;
+    - sombra: 8 % de robo de vida.
+- **Tiempo**:
+  - La run dura 35 días en vez de 30.
+  - **Ímpetu**: desde el nivel 8 o con VIT 16, el primer entrenamiento del día no gasta el día y da un 40 % menos de EXP. Así cabe «entrenar y además hacer otra cosa» sin duplicar la progresión.
+- **Ataques en área**:
+  - Cada afinidad tiene uno desde el nivel 3. Son nuevos Tornado, Nova sagrada y Oleada sombría; el resto ya existía y se adelanta.
+  - Sinergias en cadena:
+    - Electrocución propaga la descarga a todos.
+    - Tormenta de fuego es ahora un tornado que golpea y quema a todos.
+    - Hielo quebrado lanza esquirlas.
+    - Sobrecarga hace saltar un arco a otro enemigo.
+    - Nuevas: Combustión (un enemigo quemado estalla al morir), Plaga, Luz reflejada y Oleaje.
+- **Combate**:
+  - El objetivo se elige tocando al enemigo (ya existía, pero ahora se marca «🎯 Objetivo» y se explica).
+  - El botón ⓘ de cada ataque muestra el daño estimado contra el objetivo, el crítico, los estados con su probabilidad, el maná, la recarga y la maestría.
+- **Maestría por uso**: a los 8, 20 y 40 usos el ataque gana:
+  - +10 % de daño;
+  - después, +12 % de probabilidad de estado y −1 de maná;
+  - por último, +10 % de daño y +10 % de crítico.
+- **Evolución**:
+  - Un solo ataque por afinidad evoluciona al llegar a maestría 3: Bola de fuego → Llamarada infernal, Chorro → Hidrocañón, Descarga → Lanza del trueno, etc.
+  - La evolución salpica, cura o golpea dos veces según la afinidad.
+- **Umbrales de atributos** (stats totales, pensados para el final de la run):
+  - Piel de acero (FUE 34 + VIT 38)
+  - Brazo pesado (FUE 40)
+  - Reflejos (AGI 36)
+  - Doble paso (AGI 45)
+  - Flujo de maná (INT 45)
+  - Mente clara (INT 36 + PER 34)
+  - Ojo crítico (PER 42)
+  - Regeneración (VIT 48)
+
+  Con umbrales de 20 el juego se volvía trivial (86 % de victorias).
+- **Dominio**:
+  - De afinidad: +10 % de daño a 30 puntos y +20 % a 60.
+  - De armas: 20 bajas con un tipo de arma dan +8 % de daño y +3 % de crítico; 50 bajas, +16 % y +6 %.
+- **Armas con efecto**: las armas no comunes pueden envenenar, quemar, hacer sangrar, etc. El nombre lo indica («Daga épica venenosa»). La afinidad del arma decide el efecto, y las dagas tienden al veneno.
+- **Fusión**: el resultado puede heredar la afinidad (70 %), el efecto de arma (70 %), bonos especiales (40 % cada uno) y atributos (30 % cada uno) de los dos objetos.
+- **Guardado**:
+  - Ya se guardaba tras cada acción.
+  - El menú tiene ahora «💾 Guardar ahora» con la hora del último guardado.
+  - En Ajustes se puede copiar o cargar un código de seguridad para guardarlo fuera o pasarlo a otro dispositivo.
+- **IA enemiga** (idea del usuario para no recortar al jugador):
+  - Los enemigos eligen su intención según la situación: se curan cuando están heridos, se protegen, usan área si tienes aliados, rematan al más herido, rompen tus escudos y anulan tus mejoras.
+  - Su inteligencia crece con el nivel: los de rango E son torpes.
+  - Hay ataques enemigos nuevos (Grito de guerra, Rompeguardias, Disipar, Drenar vida, Tajo sangriento), repartidos por enemigos y jefes.
+  - Por debajo del 50 % de vida, los jefes entran en fase 2: se limpian los estados, pegan un 15 % más y tienen un 30 % de probabilidad de actuar dos veces.
+  - Jefe final más duro: [10, 2,35, 1,5, 1,1].
+- **Ilustraciones**:
+  - Siluetas SVG originales de estilo oscuro (silueta negra, contorno luminoso, ojos brillantes), una por arquetipo y coherentes con el enemigo.
+  - Los matones, asaltantes, sectarios y cazadores de los eventos son ahora enemigos humanos propios, que no salen en los portales.
+  - No hay generador de imágenes, y copiar el arte del manhwa no es posible por copyright. Si el usuario aporta ilustraciones propias, se pueden poner en `public/assets/`.
