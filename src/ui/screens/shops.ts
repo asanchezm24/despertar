@@ -61,7 +61,7 @@ export function smithScreen(app: App, g: Game): HTMLElement {
         : h('p', { class: 'note' }, 'Mejora máxima.'),
       btn('Reforjar bonificación', () => run((gg) => gg.reforge(sel)), { variant: 'ghost', hint: `🪙${g.reforgeCost(sel)} · cambia la bonificación${sel.cursed ? ' y quita la maldición' : ''}` }),
       g.p.bag.includes(sel) && fuseCands.length
-        ? h('div', {}, h('p', { class: 'note' }, 'Fusionar con (se pierden ambos):'),
+        ? h('div', {}, h('p', { class: 'note' }, 'Fusionar con (se pierden ambos; el resultado puede heredar afinidad, efecto de arma y bonos de los dos):'),
           ...fuseCands.map((e) => itemRow(e, { selected: e.uid === fuseSel, onClick: () => { fuseSel = fuseSel === e.uid ? null : e.uid; app.render(); } })),
           fuseB ? btn('Fusionar', () => { fuseSel = null; smithSel = null; run((gg) => gg.fuse(sel, fuseB)); }, { hint: `🪙${g.fuseCost(sel, fuseB)} · rareza igual o superior` }) : null)
         : null,

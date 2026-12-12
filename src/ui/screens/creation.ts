@@ -1,6 +1,7 @@
 // Creación de personaje: nombre y retrato → afinidad (+ legado) → test → resultado.
 
 import { h } from '../dom';
+import { AFFINITY_PASSIVES } from '../../data/progression';
 import { systemWindow } from '../system-window';
 import { PORTRAIT_COUNT, playerPortrait, btn, panel } from '../components';
 import { AFFINITIES, AFFINITY_IDS } from '../../data/affinities';
@@ -86,6 +87,7 @@ export function creationScreen(app: App): HTMLElement {
         h('span', { class: 'aff-icon' }, a.icon),
         h('span', { class: 'aff-name' }, a.name),
         h('span', { class: 'aff-desc' }, a.desc),
+        h('span', { class: 'aff-desc aff-passive' }, `Innata: ${AFFINITY_PASSIVES[id].desc}`),
         wins ? h('span', { class: 'aff-wins' }, `${wins} victoria${wins > 1 ? 's' : ''}`) : null,
       );
       card.style.setProperty('--aff', a.color);

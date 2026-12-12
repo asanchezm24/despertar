@@ -6,6 +6,8 @@ import { SKILLS } from '../../data/skills';
 import { CLASSES } from '../../data/classes';
 import { AFFINITIES, MASTERY_THRESHOLD, awakeningFor } from '../../data/affinities';
 import { MAX_SKILLS, type Game } from '../../core/game';
+import { AFFINITY_DOMAIN, AFFINITY_PASSIVES, STAT_PERKS, WEAPON_EXPERTISE, WEAPON_GROUPS, activePerks, skillMasteryLevel, weaponExpertise } from '../../data/progression';
+import { skillCostFor } from '../../core/game';
 import type { App } from '../app';
 
 export function sheetScreen(app: App, g: Game): HTMLElement {
@@ -24,13 +26,30 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
     ...[['ATQ', d.atk], ['MAG', d.mag], ['DEF', d.def], ['Crítico', `${Math.round(d.crit)} %`], ['Evasión', `${Math.round(d.evasion)} %`], ['Velocidad', d.agi]]
       .map(([k, v]) => h('div', { class: 'stat-cell' }, h('span', { class: 'stat-key' }, String(k)), h('span', { class: 'stat-val' }, String(typeof v === 'number' ? Math.round(v) : v)))));
 
-  const mastery = h('div', { class: 'list' }, ...p.affinities.map((a) => h('div', { class: 'mastery-row' }, affinityChip(a), bar(p.mastery[a] ?? 0, MASTERY_THRESHOLD, 'exp', `Dominio ${Math.min(MASTERY_THRESHOLD, p.mastery[a] ?? 0)}/${MASTERY_THRESHOLD}`))));
+  const mastery = h('div', { class: 'list' },
+    h('p', { class: 'note' }, `Innata (${AFFINITIES[p.primaryAffinity].name}) · ${AFFINITY_PASSIVES[p.primaryAffinity].name}: ${AFFINITY_PASSIVES[p.primaryAffinity].desc}`),
+    ...p.affinities.map((a) => {
+      const m = p.mastery[a] ?? 0;
+      const tier = [...AFFINITY_DOMAIN].reverse().find((t) => m >= t.at);
+      const next = AFFINITY_DOMAIN.find((t) => m < t.at);
+      return h('div', { class: 'mastery-row' }, affinityChip(a), bar(m, MASTERY_THRESHOLD, 'exp', `Dominio ${Math.min(MASTERY_THRESHOLD, m)}/${MASTERY_THRESHOLD}`),
+        h('small', { class: 'note' }, `${tier ? `✓ ${tier.text}` : ''}${next ? `${tier ? ' · ' : ''}a ${next.at}: ${next.text}` : ''}`));
+    }));
+  const have = new Set(activePerks(st).map((x) => x.id));
+  const perks = h('ul', { class: 'summary perk-list' }, ...STAT_PERKS.map((pk) => h('li', { class: have.has(pk.id) ? '' : 'locked' },
+    `${have.has(pk.id) ? '✓' : '🔒'} ${pk.name} (${Object.entries(pk.req).map(([k, v]) => `${k.toUpperCase()} ${v}`).join(' + ')}): ${pk.desc}`)));
+  const wk = p.weaponKills ?? {};
+  const weapons = Object.keys(WEAPON_GROUPS).filter((k) => wk[k]).map((k) => {
+    const ex = weaponExpertise(wk[k]);
+    const next = WEAPON_EXPERTISE.find((t) => wk[k] < t.at);
+    return h('li', {}, `${WEAPON_GROUPS[k].name}: ${wk[k]} bajas${ex ? ` · ${ex.title} (+${Math.round((ex.dmg - 1) * 100)} % daño, +${ex.crit} % crítico)` : ''}${next ? ` · ${next.title} a las ${next.at}` : ''}`);
+  });
 
   const skills = h('div', { class: 'list' }, ...p.skills.map((id) => {
     const s = SKILLS[id];
     if (!s) return null;
     return h('div', { class: 'skill-row' },
-      h('div', { class: 'item-main' }, h('span', { class: 'item-name' }, s.name, s.cost ? h('small', {}, ` ◆${s.cost}`) : null), h('span', { class: 'item-desc' }, s.desc)),
+      h('div', { class: 'item-main' }, h('span', { class: 'item-name' }, s.name, skillCostFor(p, id) ? h('small', {}, ` ◆${skillCostFor(p, id)}`) : null, id !== 'atacar' ? h('small', { class: 'skill-lvl' }, ` ${'★'.repeat(skillMasteryLevel(p.skillUses?.[id] ?? 0)) || '☆'} ${p.skillUses?.[id] ?? 0} usos`) : null), h('span', { class: 'item-desc' }, s.desc)),
       id !== 'atacar' && p.skills.length > 1
         ? h('button', { class: 'mini-btn', onclick: () => { if (confirm(`¿Olvidar ${s.name}?`)) app.act((gg) => { gg.p.skills = gg.p.skills.filter((x) => x !== id); }); } }, 'Olvidar')
         : null);
@@ -57,6 +76,8 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
     panel('Stats', stats),
     panel('Combate', h('p', { class: 'note' }, `❤ ${d.maxHp} · ◆ ${d.maxMp}`), derivedGrid),
     panel('Afinidades', mastery),
+    panel('Umbrales de atributos', perks),
+    weapons.length ? panel('Dominio de armas', h('ul', { class: 'summary' }, ...weapons)) : panel('Dominio de armas', h('p', { class: 'note' }, `Derrota enemigos con un tipo de arma: a las ${WEAPON_EXPERTISE[0].at} y ${WEAPON_EXPERTISE[1].at} bajas ganas daño y crítico con ese tipo.`)),
     p.tempMods.length ? panel('Efectos temporales', h('ul', { class: 'summary' }, ...p.tempMods.map((m) => h('li', {}, `${m.reason}: ${m.amount > 0 ? '+' : ''}${m.amount} ${STAT_NAMES[m.stat]} (${m.days} días)`)))) : null,
     panel(`Habilidades (${p.skills.length}/${MAX_SKILLS})`, skills),
     comps.length ? panel('Compañeros', ...comps) : null,
