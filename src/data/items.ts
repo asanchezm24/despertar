@@ -1,0 +1,83 @@
+import type { BaseClassId, Rarity, Slot } from '../core/types';
+
+export const RARITY_INFO: Record<Rarity, { name: string; color: string; mul: number; affixes: number }> = {
+  comun: { name: 'Común', color: '#b8c4d6', mul: 1, affixes: 0 },
+  raro: { name: 'Raro', color: '#4dabff', mul: 1.3, affixes: 1 },
+  epico: { name: 'Épico', color: '#b26bff', mul: 1.7, affixes: 2 },
+  legendario: { name: 'Legendario', color: '#ffb347', mul: 2.2, affixes: 3 },
+  mitico: { name: 'Mítico', color: '#ff4d6d', mul: 2.9, affixes: 4 },
+};
+
+export interface EquipBase {
+  id: string;
+  name: string;
+  slot: Slot;
+  /** Reparto del poder: atk / mag / def (suman ~1). */
+  atk: number;
+  mag: number;
+  def: number;
+  /** Clases que lo aprovechan mejor (afecta al botín). */
+  for?: BaseClassId[];
+}
+
+export const EQUIP_BASES: EquipBase[] = [
+  { id: 'espada', name: 'Espada', slot: 'arma', atk: 1, mag: 0, def: 0, for: ['guerrero'] },
+  { id: 'hacha', name: 'Hacha', slot: 'arma', atk: 1.15, mag: 0, def: 0, for: ['guerrero'] },
+  { id: 'daga', name: 'Daga', slot: 'arma', atk: 0.9, mag: 0, def: 0, for: ['asesino'] },
+  { id: 'baculo', name: 'Báculo', slot: 'arma', atk: 0.2, mag: 1, def: 0, for: ['mago', 'invocador'] },
+  { id: 'grimorio', name: 'Grimorio', slot: 'arma', atk: 0, mag: 1.1, def: 0, for: ['mago', 'invocador'] },
+  { id: 'cetro', name: 'Cetro sagrado', slot: 'arma', atk: 0.3, mag: 0.9, def: 0.1, for: ['sanador'] },
+  { id: 'arco', name: 'Arco', slot: 'arma', atk: 1, mag: 0.1, def: 0, for: ['tirador'] },
+  { id: 'lanza', name: 'Lanza', slot: 'arma', atk: 1.05, mag: 0, def: 0.1 },
+  { id: 'cota', name: 'Cota de malla', slot: 'armadura', atk: 0, mag: 0, def: 1.1, for: ['guerrero'] },
+  { id: 'cuero', name: 'Armadura de cuero', slot: 'armadura', atk: 0, mag: 0, def: 0.8, for: ['asesino', 'tirador'] },
+  { id: 'tunica', name: 'Túnica rúnica', slot: 'armadura', atk: 0, mag: 0.3, def: 0.6, for: ['mago', 'sanador', 'invocador'] },
+  { id: 'placas', name: 'Armadura de placas', slot: 'armadura', atk: 0, mag: 0, def: 1.35 },
+  { id: 'anillo', name: 'Anillo', slot: 'accesorio', atk: 0.2, mag: 0.2, def: 0 },
+  { id: 'colgante', name: 'Colgante', slot: 'accesorio', atk: 0, mag: 0.3, def: 0.1 },
+  { id: 'brazalete', name: 'Brazalete', slot: 'accesorio', atk: 0.3, mag: 0, def: 0.1 },
+  { id: 'pendiente', name: 'Pendiente', slot: 'accesorio', atk: 0.1, mag: 0.1, def: 0.1 },
+];
+
+export const ITEM_PREFIXES: Record<Rarity, string[]> = {
+  comun: ['de hierro', 'gastado', 'de aprendiz', 'sencillo'],
+  raro: ['de acero', 'del cazador', 'reforzado', 'templado'],
+  epico: ['de mithril', 'del caballero', 'encantado', 'rúnico'],
+  legendario: ['del héroe', 'del dragón', 'astral', 'del rey caído'],
+  mitico: ['del Monarca', 'del Gobernante', 'del Abismo', 'primordial'],
+};
+
+export interface ConsumableDef {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  price: number;
+  /** Uso: combat | field | both | passive */
+  use: 'combat' | 'field' | 'both' | 'passive';
+  rarity: Rarity;
+}
+
+export const CONSUMABLES: Record<string, ConsumableDef> = {
+  pocion_s: { id: 'pocion_s', name: 'Poción pequeña', icon: '🧪', desc: 'Cura un 30 % de vida.', price: 25, use: 'both', rarity: 'comun' },
+  pocion_m: { id: 'pocion_m', name: 'Poción', icon: '🧪', desc: 'Cura un 60 % de vida.', price: 60, use: 'both', rarity: 'raro' },
+  pocion_l: { id: 'pocion_l', name: 'Poción mayor', icon: '⚗️', desc: 'Cura toda la vida.', price: 140, use: 'both', rarity: 'epico' },
+  eter: { id: 'eter', name: 'Éter', icon: '🔷', desc: 'Recupera un 50 % de maná.', price: 45, use: 'both', rarity: 'comun' },
+  elixir: { id: 'elixir', name: 'Elixir', icon: '💎', desc: 'Recupera toda la vida y el maná.', price: 260, use: 'both', rarity: 'legendario' },
+  antidoto: { id: 'antidoto', name: 'Purificador', icon: '🌿', desc: 'Elimina estados negativos.', price: 30, use: 'combat', rarity: 'comun' },
+  pergamino_fuego: { id: 'pergamino_fuego', name: 'Pergamino de llamas', icon: '📜', desc: 'Daño a todos los enemigos.', price: 80, use: 'combat', rarity: 'raro' },
+  bomba_humo: { id: 'bomba_humo', name: 'Bomba de humo', icon: '💨', desc: 'Huida garantizada (no sirve contra jefes ni portales rojos).', price: 55, use: 'combat', rarity: 'raro' },
+  piedra_retorno: { id: 'piedra_retorno', name: 'Piedra de retorno', icon: '🪨', desc: 'Sales de la mazmorra con lo que llevas (no en portales rojos).', price: 90, use: 'field', rarity: 'raro' },
+  llave: { id: 'llave', name: 'Llave de sala secreta', icon: '🗝️', desc: 'Abre salas secretas en las mazmorras.', price: 70, use: 'passive', rarity: 'raro' },
+  resurreccion: { id: 'resurreccion', name: 'Pergamino de resurrección', icon: '🪶', desc: 'Si mueres, revives con la mitad de vida (se gasta solo).', price: 400, use: 'passive', rarity: 'legendario' },
+  tonico: { id: 'tonico', name: 'Tónico de entrenamiento', icon: '🥤', desc: 'Tu próximo entrenamiento da el doble de experiencia.', price: 50, use: 'field', rarity: 'comun' },
+  runa_afinidad: { id: 'runa_afinidad', name: 'Runa elemental', icon: '🔮', desc: 'Despierta una afinidad nueva al azar.', price: 600, use: 'field', rarity: 'mitico' },
+  piedra_despertar: { id: 'piedra_despertar', name: 'Piedra del despertar', icon: '💠', desc: '+1 a todos tus stats.', price: 350, use: 'field', rarity: 'epico' },
+};
+
+export const MATERIALS: Record<string, { id: string; name: string; icon: string; desc: string; price: number }> = {
+  esencia_e: { id: 'esencia_e', name: 'Esencia menor', icon: '🔹', desc: 'Material de portales E–D.', price: 8 },
+  esencia_c: { id: 'esencia_c', name: 'Esencia', icon: '🔷', desc: 'Material de portales C–B.', price: 25 },
+  esencia_a: { id: 'esencia_a', name: 'Esencia mayor', icon: '💠', desc: 'Material de portales A–S.', price: 70 },
+  nucleo: { id: 'nucleo', name: 'Núcleo de jefe', icon: '🟣', desc: 'Se obtiene de los jefes. Necesario para mejoras altas.', price: 120 },
+};
