@@ -294,6 +294,7 @@ export interface RunSummary {
   day: number;
   result: 'win' | 'lose';
   tower?: number;
+  abandoned?: boolean;
 }
 
 export interface Meta {
@@ -308,5 +309,7 @@ export interface Meta {
   /** Piso alcanzado en el último intento de Torre (legado para la siguiente run). */
   legacyFloor: number;
   history: RunSummary[];
+  /** Títulos permanentes (p. ej. piso 100 de la Torre). */
+  titles: string[];
   settings: { sound: boolean; haptics: boolean; textSpeed: number };
 }

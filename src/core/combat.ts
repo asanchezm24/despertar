@@ -170,7 +170,22 @@ export function makeSummon(g: Game, combat: CombatState, id: string, n?: number)
   return out;
 }
 
-export function startCombat(g: Game, specs: EnemySpec[], context: CombatContext, canFlee: boolean): void {
+/**
+ * Regla única de huida: nunca de jefes, exámenes, castigos, la Torre, el portal rojo
+ * ni el Gran Portal (incluidos mímicos y combates de evento dentro de ellos).
+ */
+function fleeAllowed(g: Game, specs: EnemySpec[], context: CombatContext, requested: boolean): boolean {
+  if (!requested) return false;
+  if (specs.some((s) => s.boss)) return false;
+  if (['final', 'exam', 'punishment', 'tower', 'betrayal'].includes(context.type)) return false;
+  if (g.run.phase === 'tower') return false;
+  const dg = g.run.dungeon;
+  if (g.run.phase === 'dungeon' && dg && (dg.kind === 'rojo' || dg.kind === 'final')) return false;
+  return true;
+}
+
+export function startCombat(g: Game, specs: EnemySpec[], context: CombatContext, requestFlee: boolean): void {
+  const canFlee = fleeAllowed(g, specs, context, requestFlee);
   const enemies = specs.map((s, i) => buildEnemy(g, s, i));
   const combat: CombatState = {
     allies: [playerCombatant(g), ...g.run.companions.filter((c) => c.hp > 0).map(companionCombatant)],
@@ -528,7 +543,17 @@ export function playerAct(g: Game, action: PlayerAction): void {
   checkEnd(g, combat);
 }
 
+/** ¿Se puede usar este objeto ahora? (evita gastarlo sin efecto) */
+export function combatItemUsable(combat: CombatState, id: string): boolean {
+  if (id === 'bomba_humo') return combat.canFlee;
+  return true;
+}
+
 function useCombatItem(g: Game, combat: CombatState, pl: Combatant, id: string): void {
+  if (!combatItemUsable(combat, id)) {
+    combat.log.push('El humo no serviría de nada aquí.');
+    return;
+  }
   if (!g.consume(id)) return;
   const name = CONSUMABLES[id]?.name ?? id;
   switch (id) {
@@ -546,7 +571,7 @@ function useCombatItem(g: Game, combat: CombatState, pl: Combatant, id: string):
       }
       break;
     case 'bomba_humo':
-      if (combat.canFlee && !combat.enemies.some((e) => e.boss)) {
+      if (combat.canFlee) {
         combat.finished = 'fled';
         combat.log.push('💨 Desapareces entre el humo.');
         syncBack(g, combat);
@@ -981,7 +1006,6 @@ export function finishCombat(g: Game): void {
 
   if (combat.finished === 'fled') {
     g.say('HUIDA', ['Escapas del combate.']);
-    if (g.run.phase === 'dungeon') g.afterRoom();
     return;
   }
 
@@ -996,11 +1020,16 @@ export function finishCombat(g: Game): void {
       g.say('TRAICIÓN', ['Tu antiguo compañero te deja por muerto y huye con parte de tu oro.'], 'bad');
       g.p.gold = Math.round(g.p.gold * 0.6);
       g.run.companions = g.run.companions.filter((c) => c.uid !== ctx.companionUid);
-      if (g.run.phase === 'dungeon') g.afterRoom();
+        return;
+    }
+    if (ctx.type === 'tower' || (combat.returnPhase === 'tower' && !(ctx.type === 'event' && ctx.nonLethal))) {
+      g.leaveTower('death');
       return;
     }
-    if (ctx.type === 'tower') {
-      g.leaveTower('death');
+    if (ctx.type === 'punishment') {
+      g.p.hp = Math.max(1, Math.round(g.d.maxHp * 0.05));
+      g.say('ZONA DE CASTIGO', ['Caes inconsciente. El sistema te devuelve a tu habitación, malherido.', 'La zona de castigo no mata… pero duele.'], 'bad');
+      g.addTempMod('vit', -2, 3, 'Castigo');
       return;
     }
     if (ctx.type === 'event' && ctx.nonLethal) {
@@ -1008,8 +1037,7 @@ export function finishCombat(g: Game): void {
       g.say('DERROTA', ['Pierdes el combate, pero sales con vida.'], 'bad');
       const ev = EVENTS.find((e) => e.id === ctx.eventId);
       if (ev?.onLose) g.resolving(() => ev.onLose!(g));
-      if (g.run.phase === 'dungeon') g.afterRoom();
-      return;
+        return;
     }
     g.endRun('lose');
     return;
@@ -1052,7 +1080,6 @@ export function finishCombat(g: Game): void {
         g.checkMega();
         betrayalCheck(g);
       }
-      g.afterRoom();
       break;
     case 'exam':
       g.rankUp();
@@ -1063,15 +1090,13 @@ export function finishCombat(g: Game): void {
       g.endRun('win');
       break;
     case 'tower':
-      if (ctx.floor % 10 === 0) g.addItem(makeMaterial(g.uid('i'), 'nucleo', 1));
-      g.afterTowerFloor();
+      if (combat.reward.boss) g.addItem(makeMaterial(g.uid('i'), 'nucleo', 1));
       break;
     case 'event': {
       if (ctx.winFlag) g.setFlag(ctx.winFlag);
       const ev = EVENTS.find((e) => e.id === ctx.eventId);
       if (ev?.onWin) g.resolving(() => ev.onWin!(g));
-      if (g.run.phase === 'dungeon') g.afterRoom();
-      break;
+        break;
     }
     case 'punishment':
       g.say('ZONA DE CASTIGO', ['Has sobrevivido a la zona de castigo.', 'El sistema reconoce tu esfuerzo.'], 'good');
@@ -1081,8 +1106,7 @@ export function finishCombat(g: Game): void {
       g.run.companions = g.run.companions.filter((c) => c.uid !== ctx.companionUid);
       g.say('TRAICIÓN', ['Derrotas al traidor. No volverá a darte la espalda.'], 'good');
       g.align(1);
-      if (g.run.phase === 'dungeon') g.afterRoom();
-      break;
+        break;
   }
 }
 

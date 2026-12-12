@@ -12,9 +12,9 @@ import type { TestAnswer } from '../data/test-questions';
 import { EVENTS, type EventDef } from '../data/events';
 import { CHARACTERS } from '../data/characters';
 import { Rng } from './rng';
-import { load, remove, save } from './save';
+import { write } from './save';
 import {
-  baseAwakeningChance, legacy, saveMeta, startAwakeningChance, streakBonus, TOWER_UNLOCK_RUNS,
+  baseAwakeningChance, legacy, startAwakeningChance, streakBonus, TOWER_UNLOCK_RUNS,
 } from './meta';
 import {
   derived, distribute, expToNext, growthWeights, pointsPerLevel, RANK_EXAM_LEVEL, RANK_STAT_BONUS, rankAt, rankIndex,
@@ -73,16 +73,10 @@ export class Game {
   // Guardado
   // ===================================================================
 
+  /** Guarda run + meta de forma atómica (una run terminada ya no se guarda). */
   commit(): void {
     this.run.seed = this.rng.seed;
-    if (this.run.phase === 'ended') remove('run');
-    else save('run', this.run);
-    saveMeta(this.meta);
-  }
-
-  static loadRun(meta: Meta): Game | null {
-    const run = load<RunState>('run');
-    return run ? new Game(run, meta) : null;
+    write(this.run.phase === 'ended' ? null : this.run, this.meta);
   }
 
   get p(): Player {
@@ -128,11 +122,30 @@ export class Game {
   }
 
   /** Se llama tras cada acción: aplica el paso de días pendiente cuando ya no queda nada. */
+  /**
+   * Se llama tras cada acción. Cuando ya no queda ninguna escena ni combate pendiente:
+   * cierra la sala de mazmorra / piso de Torre en curso (exactamente una vez) y aplica
+   * el paso de días pendiente.
+   */
   settle(): void {
-    const pending = this.run.flags.pendingDays ?? 0;
-    if (this.run.queue.length === 0 && !this.run.combat && this.run.phase === 'day' && pending > 0) {
-      this.run.flags.pendingDays = 0;
-      this.advanceDays(pending);
+    const r = this.run;
+    for (let guard = 0; guard < 6; guard++) {
+      if (r.queue.length > 0 || r.combat) return;
+      if (r.phase === 'dungeon' && r.dungeon && r.dungeon.choices.length === 0) {
+        this.afterRoom();
+        continue;
+      }
+      if (r.phase === 'tower' && r.tower && r.tower.choices.length === 0) {
+        this.afterTowerFloor();
+        continue;
+      }
+      const pending = r.flags.pendingDays ?? 0;
+      if (r.phase === 'day' && pending > 0) {
+        r.flags.pendingDays = 0;
+        this.advanceDays(pending);
+        continue;
+      }
+      return;
     }
   }
 
@@ -140,7 +153,12 @@ export class Game {
   // Creación
   // ===================================================================
 
-  static create(meta: Meta, input: CreationInput): Game {
+  /**
+   * Crea una run nueva. No modifica el meta recibido: trabaja sobre una copia (que
+   * consume el legado) y esa copia solo se guarda al confirmar «Comenzar».
+   */
+  static create(metaIn: Meta, input: CreationInput): Game {
+    const meta: Meta = structuredClone(metaIn);
     const rng = new Rng(input.seed ?? Rng.newSeed());
     const lg = legacy(meta.legacyFloor);
 
@@ -252,7 +270,6 @@ export class Game {
         `Tu último ascenso llegó al piso ${meta.legacyFloor}.`,
         ...(gained.length ? [`Recibes: ${gained.join(', ')}.`] : []),
       ], 'epic');
-      meta.legacyFloor = 0; // el legado solo dura una run
     }
 
     g.fullHeal();
@@ -264,6 +281,7 @@ export class Game {
       if (chance > 0 && g.rng.chance(chance)) g.awaken(input.affinity, false, true);
       chance = startAwakeningChance(meta, input.affinity);
     }
+    meta.legacyFloor = 0; // el legado solo dura una run (ya copiado en run.legacyFloor)
 
     g.newDayOptions();
     g.maybeNewQuest();
@@ -517,6 +535,7 @@ export class Game {
     for (const s of def.skills) this.grantSkill(s);
     if (mega && this.p.rank !== 'S') this.rankUp();
     this.fullHeal();
+    this.syncPlayerCombatant();
     this.push({ type: 'awakening', affinity, faction, mega });
     if (atStart) this.run.flags.awakenedAtStart = 1;
   }
@@ -528,7 +547,26 @@ export class Game {
     const pts = RANK_STAT_BONUS[i + 1] - RANK_STAT_BONUS[i];
     const gained = distribute(growthWeights(this.p), pts, () => this.rng.next());
     this.addStats(gained);
+    this.syncPlayerCombatant();
     this.say('RANGO', [`Tu rango ha subido a ${this.p.rank}.`, formatStats(gained)], 'epic');
+  }
+
+  /** Si hay combate, aplica al combatiente los atributos y la vida actuales de la ficha. */
+  syncPlayerCombatant(): void {
+    const pl = this.run.combat?.allies.find((a) => a.role === 'player');
+    if (!pl) return;
+    const d = this.d;
+    const lost = pl.maxHp - pl.hp;
+    pl.maxHp = d.maxHp;
+    pl.atk = d.atk;
+    pl.mag = d.mag;
+    pl.def = d.def;
+    pl.agi = d.agi;
+    pl.crit = d.crit;
+    pl.evasion = d.evasion;
+    // La ficha manda: si se curó (despertar), el combatiente también; si no, conserva el daño.
+    pl.hp = this.p.hp >= d.maxHp ? d.maxHp : Math.max(1, Math.min(d.maxHp, d.maxHp - lost));
+    this.p.hp = pl.hp;
   }
 
   // ===================================================================
@@ -1031,16 +1069,17 @@ export class Game {
   enterRoom(type: RoomType): void {
     const dg = this.run.dungeon!;
     dg.room++;
+    dg.choices = []; // la sala queda pendiente hasta que se resuelva todo (settle)
     const rank = dg.rank;
     switch (type) {
       case 'combate': {
         const big = this.p.level >= 8 ? 1 : 0.3;
         const n = this.rng.weighted([{ value: 1, weight: 40 }, { value: 2, weight: 45 }, { value: 3, weight: 20 * big }]);
-        startCombat(this, this.enemyGroup(rank, n), { type: 'dungeon', boss: false }, dg.kind !== 'rojo' && dg.kind !== 'final');
+        startCombat(this, this.enemyGroup(rank, n), { type: 'dungeon', boss: false }, true);
         break;
       }
       case 'elite':
-        startCombat(this, this.enemyGroup(rank, this.rng.chance(0.4) ? 2 : 1, true), { type: 'dungeon', boss: false }, dg.kind !== 'rojo' && dg.kind !== 'final');
+        startCombat(this, this.enemyGroup(rank, this.rng.chance(0.4) ? 2 : 1, true), { type: 'dungeon', boss: false }, true);
         break;
       case 'jefe': {
         if (dg.kind === 'final') {
@@ -1092,17 +1131,17 @@ export class Game {
         break;
       }
     }
-    this.afterRoom();
   }
 
-  /** Comprueba el estado de la mazmorra tras una sala (si no hay combate pendiente). */
+  /** Cierra la sala actual. Solo la llama settle(), cuando no queda nada pendiente. */
   afterRoom(): void {
     const dg = this.run.dungeon;
-    if (!dg || this.run.combat) return;
+    if (!dg || this.run.combat || this.run.queue.length) return;
     if (dg.bossDefeated) {
-      if (dg.kind === 'final') return; // la victoria la gestiona endRun
-      // Si hay eventos pendientes (traición, reparto…), se decide al resolverlos.
-      if (this.run.queue.some((s) => s.type === 'event')) return;
+      if (dg.kind === 'final') {
+        this.exitDungeon(true);
+        return;
+      }
       if (dg.kind === 'doble' && !dg.hidden) {
         this.startEvent('portal_doble');
         return;
@@ -1205,7 +1244,6 @@ export class Game {
       const lines = choice.run(this, vars);
       if (lines && lines.length) this.say(ev.title.toUpperCase(), lines, choice.tone ?? 'system');
     });
-    if (this.run.phase === 'dungeon') this.afterRoom();
   }
 
   eventChoices(ev: EventDef, vars: Record<string, string | number>) {
@@ -1452,6 +1490,12 @@ export class Game {
   endRun(result: 'win' | 'lose'): void {
     const r = this.run;
     const m = this.meta;
+    // Idempotente: una run ya liquidada no vuelve a contar (p. ej. morir en la Torre tras ganar).
+    if (r.result) {
+      if (r.tower) this.leaveTower(result === 'lose' ? 'death' : 'retreat');
+      else r.phase = 'ended';
+      return;
+    }
     r.result = result;
     m.runsFinished++;
     if (result === 'win') {
@@ -1490,6 +1534,23 @@ export class Game {
     }
   }
 
+  /** Abandono voluntario: en la Torre es una retirada; antes del final cuenta como derrota. */
+  abandon(): void {
+    if (this.run.phase === 'ended') return;
+    this.run.combat = null;
+    this.run.queue = [];
+    if (this.run.tower) {
+      this.leaveTower('retreat');
+      return;
+    }
+    if (this.run.result) {
+      this.run.phase = 'ended';
+      return;
+    }
+    this.run.flags.abandoned = 1;
+    this.endRun('lose');
+  }
+
   enterTower(): void {
     this.fullHeal();
     this.run.tower = { floor: 0, choices: [], rest: false };
@@ -1501,7 +1562,7 @@ export class Game {
   towerChoices(): RoomType[] {
     const t = this.run.tower!;
     const next = t.floor + 1;
-    if (next % 10 === 0) return ['jefe'];
+    if (isTowerMilestone(next)) return ['jefe'];
     const pool: { value: RoomType; weight: number }[] = [
       { value: 'combate', weight: 50 }, { value: 'elite', weight: 15 }, { value: 'evento', weight: 15 }, { value: 'cofre', weight: 12 }, { value: 'trampa', weight: 8 },
     ];
@@ -1530,6 +1591,7 @@ export class Game {
     const t = this.run.tower!;
     t.floor++;
     t.rest = false;
+    t.choices = []; // el piso queda pendiente hasta resolverse (settle)
     const f = t.floor;
     const rank = this.towerRank(f);
     const lvl = this.towerLevel(f);
@@ -1541,29 +1603,24 @@ export class Game {
         startCombat(this, Array.from({ length: this.rng.int(1, 2) }, () => ({ def: '', level: lvl + 2, rank, elite: true, mul: this.towerMul(f) })), { type: 'tower', floor: f }, false);
         break;
       case 'jefe': {
-        const guardian = f % 25 === 0 ? this.towerGuardian(f) : '';
+        const guardian = this.towerGuardian(f);
         startCombat(this, [{ def: guardian, level: lvl + 3, rank, boss: true, mul: this.towerMul(f) }], { type: 'tower', floor: f }, false);
         break;
       }
       case 'cofre':
         this.giveLoot(rank, 1, 0.5, `PISO ${f}`);
-        this.afterTowerFloor();
         break;
       case 'trampa': {
         const dmg = this.hurt(0.1 + f / 1000);
         this.say(`PISO ${f}`, [`Una trampa antigua se activa. −${dmg} de vida.`], 'bad');
-        this.afterTowerFloor();
         break;
       }
       case 'evento': {
         const evs = this.availableEvents('tower');
         if (evs.length) this.startEvent(this.pickEvents(evs, 1)[0].id);
         else this.giveLoot(rank, 1, 0.3, `PISO ${f}`);
-        this.afterTowerFloor();
         break;
       }
-      default:
-        this.afterTowerFloor();
     }
   }
 
@@ -1575,20 +1632,34 @@ export class Game {
     return '';
   }
 
+  /** Cierra el piso superado. Solo la llama settle(), cuando no queda nada pendiente. */
   afterTowerFloor(): void {
     const t = this.run.tower;
-    if (!t || this.run.combat) return;
+    if (!t || this.run.combat || this.run.queue.length) return;
     this.meta.towerRecord = Math.max(this.meta.towerRecord, t.floor);
-    if (t.floor % 10 === 0) {
+    if (t.floor >= 100 && !this.meta.titles.includes(TOWER_TITLE)) {
+      this.meta.titles.push(TOWER_TITLE);
+      this.say('TÍTULO', [`Has alcanzado el piso 100.`, `Título permanente: «${TOWER_TITLE}».`, 'La Torre sigue… sin final.'], 'epic');
+    }
+    if (isTowerMilestone(t.floor)) {
       t.rest = true;
       this.fullHeal();
-      this.say(`PISO ${t.floor}`, ['Un santuario de descanso. Recuperas toda la vida y el maná.', 'Puedes seguir subiendo o retirarte con tu legado.'], 'good');
+      // Servicios del santuario: herrero y mercader con existencias nuevas
+      this.run.shopStock = undefined;
+      this.run.merchantStock = undefined;
+      this.run.smithToday = undefined;
+      this.run.usedToday = [];
+      this.say(`PISO ${t.floor}`, ['Un santuario de descanso. Recuperas toda la vida y el maná.', 'Hay un herrero y un mercader. Puedes seguir subiendo o retirarte con tu legado.'], 'good');
     }
     t.choices = this.towerChoices();
   }
 
   leaveTower(reason: 'retreat' | 'death'): void {
-    const t = this.run.tower!;
+    const t = this.run.tower;
+    if (!t) {
+      this.run.phase = 'ended';
+      return;
+    }
     const floor = reason === 'death' ? Math.max(0, t.floor - 1) : t.floor;
     this.meta.legacyFloor = floor;
     this.meta.towerRecord = Math.max(this.meta.towerRecord, floor);
@@ -1612,6 +1683,13 @@ export class Game {
 }
 
 // ===== Datos auxiliares =====
+
+export const TOWER_TITLE = 'Conquistador de la Torre';
+
+/** Pisos con guardián y santuario: cada 10 y además el 25 y el 75. */
+export function isTowerMilestone(floor: number): boolean {
+  return floor > 0 && (floor % 10 === 0 || floor % 25 === 0);
+}
 
 const RARITY_MULS: Record<Rarity, number> = { comun: 1, raro: 1.3, epico: 1.7, legendario: 2.2, mitico: 2.9 };
 const RARITY_NAMES: Record<Rarity, string> = { comun: 'común', raro: 'raro', epico: 'épico', legendario: 'legendario', mitico: 'mítico' };

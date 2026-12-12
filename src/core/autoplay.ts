@@ -40,6 +40,8 @@ export function simulateRun(meta: Meta, seed: number, opts: { tower?: boolean; m
     step(g, rng, opts.tower ?? true);
     g.settle();
   }
+  // Game.create trabaja sobre una copia del meta: se vuelca al compartido.
+  Object.assign(meta, g.meta);
   return {
     result: g.run.phase === 'ended' ? (g.run.result ?? 'lose') : 'stuck',
     day: g.run.day,
