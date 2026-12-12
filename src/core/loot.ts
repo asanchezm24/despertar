@@ -93,6 +93,20 @@ export function makeEquipment(
   };
 }
 
+/** Ajusta el adjetivo del efecto en el nombre de un arma tras cambiar `it.effect` (fusión, reforja). */
+export function renameForEffect(it: Equipment, oldEffect: string | undefined): void {
+  const fem = !!EQUIP_BASES.find((b) => b.id === it.baseId)?.fem;
+  const agree = (w: string) => (fem && !/^del? /.test(w) && w.endsWith('o') ? `${w.slice(0, -1)}a` : w);
+  const suffix = / \(maldit[oa]\)$/.exec(it.name)?.[0] ?? '';
+  let core = suffix ? it.name.slice(0, -suffix.length) : it.name;
+  if (oldEffect && WEAPON_EFFECTS[oldEffect]) {
+    const adj = ` ${agree(WEAPON_EFFECTS[oldEffect].adj)}`;
+    if (core.endsWith(adj)) core = core.slice(0, -adj.length);
+  }
+  const fx = it.effect && WEAPON_EFFECTS[it.effect] ? ` ${agree(WEAPON_EFFECTS[it.effect].adj)}` : '';
+  it.name = `${core}${fx}${suffix}`;
+}
+
 export function makeConsumable(uid: string, id: string, qty = 1): Consumable {
   return { uid, kind: 'consumible', id, qty };
 }

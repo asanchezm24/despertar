@@ -74,7 +74,7 @@ export function hubScreen(app: App, g: Game): HTMLElement {
     hud(g),
     questBox,
     h('h2', { class: 'section-title' }, final ? '☠ EL GRAN PORTAL' : `OPCIONES DEL DÍA ${r.day}`),
-    h('div', { class: 'option-list' }, ...r.dayOptions.map((o) => optionCard(app, o))),
+    (g.refreshImpetus(), h('div', { class: 'option-list' }, ...r.dayOptions.map((o) => optionCard(app, o)))),
     r.dayOptions.length === 0
       ? btn('Terminar el día', () => app.act((gg) => gg.advanceDays(1)), { variant: 'ghost', hint: 'No quedan opciones' })
       : null,

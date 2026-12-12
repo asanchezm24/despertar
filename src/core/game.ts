@@ -8,7 +8,7 @@ import { AFFINITIES, AFFINITY_IDS, MASTERY_THRESHOLD, awakeningFor } from '../da
 import { BASE_CLASSES, CLASSES, CLASS_REQ, HYBRIDS } from '../data/classes';
 import { CONSUMABLES, RARITY_INFO } from '../data/items';
 import { SKILLS, skillsInPool } from '../data/skills';
-import { WEAPON_EFFECTS, skillMasteryLevel } from '../data/progression';
+import { EVOLUTIONS, TAG_EFFECT, WEAPON_EFFECTS, skillMasteryLevel } from '../data/progression';
 import type { TestAnswer } from '../data/test-questions';
 import { EVENTS, type EventChoice, type EventDef } from '../data/events';
 import { Rng } from './rng';
@@ -21,7 +21,7 @@ import {
   formatStats, totalStats, extra,
 } from './player';
 import {
-  itemName, makeConsumable, makeEquipment, makeMaterial, materialForRank, randomConsumableId, rollRarity,
+  itemName, makeConsumable, makeEquipment, makeMaterial, materialForRank, renameForEffect, randomConsumableId, rollRarity,
   RANK_LEVEL, itemValue,
 } from './loot';
 import {
@@ -409,6 +409,8 @@ export class Game {
     const learned = new Set(this.p.skills);
     // No repetir lo que ya se ofrece en otras subidas pendientes
     for (const q of this.run.queue) if (q.type === 'levelup') for (const o of q.options) learned.add(o);
+    // Un ataque evolucionado y su versión base son la misma línea: no se vuelve a ofrecer la base.
+    for (const [base, evo] of Object.entries(EVOLUTIONS)) if (learned.has(evo)) learned.add(base);
     const cands: { value: string; weight: number }[] = [];
     for (const { pool, weight } of this.skillPools()) {
       for (const s of skillsInPool(pool)) {
@@ -435,6 +437,7 @@ export class Game {
   learnSkill(id: string, replace?: string): boolean {
     const p = this.p;
     if (p.skills.includes(id)) return false;
+    if (EVOLUTIONS[id] && p.skills.includes(EVOLUTIONS[id])) return false;
     const count = p.skills.filter((s) => s !== 'atacar').length;
     if (count >= MAX_SKILLS) {
       if (!replace || replace === 'atacar') return false;
@@ -804,8 +807,11 @@ export class Game {
     this.applyImpetus(opts);
 
     // Portal (casi siempre hay uno; a veces dos)
-    const nPortals = this.rng.chance(0.25) ? 2 : this.rng.chance(0.85) ? 1 : 0;
-    for (let i = 0; i < nPortals; i++) opts.push(this.portalOption(i));
+    // Días 1-3: siempre hay al menos un portal normal de tu rango o inferior (arranque seguro).
+    const early = r.day <= 3;
+    let nPortals = this.rng.chance(0.25) ? 2 : this.rng.chance(0.85) ? 1 : 0;
+    if (early) nPortals = Math.max(1, nPortals);
+    for (let i = 0; i < nPortals; i++) opts.push(this.portalOption(i, early && i === 0));
 
     // Examen de rango
     const next = rankIndex(this.p.rank) + 1;
@@ -833,13 +839,13 @@ export class Game {
     r.dayOptions = opts;
   }
 
-  private portalOption(i: number): DayOption {
+  private portalOption(i: number, safe = false): DayOption {
     const ri = rankIndex(this.p.rank);
-    const offset = this.rng.weighted([
+    const offset = safe ? this.rng.weighted([{ value: -1, weight: 30 }, { value: 0, weight: 70 }]) : this.rng.weighted([
       { value: -1, weight: 22 }, { value: 0, weight: 55 }, { value: 1, weight: 19 }, { value: 2, weight: 4 },
     ]);
     const rank = rankAt(ri + offset);
-    const kind = this.rng.weighted<DungeonKind>([
+    const kind = safe ? 'normal' : this.rng.weighted<DungeonKind>([
       { value: 'normal', weight: 64 }, { value: 'larga', weight: 9 }, { value: 'rojo', weight: 7 },
       { value: 'doble', weight: 6 + (this.flag('sistema') ? 4 : 0) }, { value: 'inestable', weight: 7 }, { value: 'elemental', weight: 7 },
     ]);
@@ -888,6 +894,11 @@ export class Game {
     return (this.p.level >= IMPETUS_LEVEL || totalStats(this.p).vit >= IMPETUS_VIT) && !this.run.usedToday.includes('impetu');
   }
 
+  /** Recalcula el coste vigente de los entrenamientos (equipo o nivel pueden haber cambiado). */
+  refreshImpetus(): void {
+    this.applyImpetus(this.run.dayOptions);
+  }
+
   private applyImpetus(opts: DayOption[]): void {
     const can = this.hasImpetus();
     for (const o of opts) {
@@ -903,6 +914,8 @@ export class Game {
   chooseDayOption(optId: string): void {
     const opt = this.run.dayOptions.find((o) => o.id === optId);
     if (!opt) return;
+    // El coste se valida al elegir, no cuando se generaron las opciones del día.
+    if (opt.action === 'train') this.applyImpetus([opt]);
     this.run.dayOptions = this.run.dayOptions.filter((o) => o.id !== optId);
     if (opt.action === 'train' && opt.payload?.impetu) {
       this.run.usedToday.push('impetu');
@@ -1407,7 +1420,11 @@ export class Game {
     e.extras = fresh.extras;
     e.cursed = false;
     e.name = e.name.replace(/ \(maldit[oa]\)/, '');
+    // Si cambia la afinidad de un arma con efecto, el efecto (y su nombre) siguen a la nueva afinidad.
+    const oldFx = e.effect;
+    if (e.slot === 'arma' && e.effect && fresh.tag && fresh.tag !== e.tag) e.effect = TAG_EFFECT[fresh.tag];
     e.tag = fresh.tag;
+    if (e.effect !== oldFx) renameForEffect(e, oldFx);
     this.clampHp();
     return `Reforjado: ${describeBonus(e)}`;
   }
@@ -1439,7 +1456,9 @@ export class Game {
     }
     const fxSrc = parents.filter((p) => p.effect);
     if (it.slot === 'arma' && fxSrc.length && this.rng.chance(0.7)) {
+      const oldFx = it.effect;
       it.effect = this.rng.pick(fxSrc).effect;
+      renameForEffect(it, oldFx); // el nombre describe el efecto definitivo
       inherited.push(WEAPON_EFFECTS[it.effect!].label.toLowerCase());
     }
     for (const p of parents) {
