@@ -57,6 +57,14 @@ for (const file of readdirSync(RAW).sort()) {
 }
 
 const list = (a) => a.map((x) => `'${x}'`).join(', ');
+const hunterSlots = () => {
+  const nums = found.cazadores.map((x) => Number(/(\d+)$/.exec(x)?.[1] ?? 0)).filter(Boolean);
+  const max = Math.max(0, ...nums);
+  return Array.from({ length: max }, (_, i) => {
+    const id = found.cazadores.find((x) => Number(/(\d+)$/.exec(x)?.[1]) === i + 1);
+    return id ? `'${id}'` : 'null';
+  }).join(', ');
+};
 writeFileSync(
   'src/data/art.ts',
   `// Generado por scripts/import-art.mjs: imágenes disponibles en public/assets/.
@@ -71,8 +79,8 @@ export const ITEM_IMAGES = new Set<string>([${list(found.objetos)}]);
 /** Invocaciones por id (ver data/summons). */
 export const SUMMON_IMAGES = new Set<string>([${list(found.invocaciones)}]);
 
-/** Retratos de cazador, en el orden del selector de creación. */
-export const HUNTER_IMAGES: string[] = [${list(found.cazadores)}];
+/** Retratos de cazador por posición del selector (hunter_01 → 0); null = sin ilustración. */
+export const HUNTER_IMAGES: (string | null)[] = [${hunterSlots()}];
 
 export function artUrl(kind: 'enemigos' | 'objetos' | 'invocaciones' | 'cazadores', id: string): string {
   return \`\${import.meta.env.BASE_URL}assets/\${kind}/\${id}.webp\`;
