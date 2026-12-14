@@ -62,18 +62,22 @@ export function derived(p: Player): Derived {
   const wMag = eq.reduce((n, e) => n + e.mag * plusMul(e), 0);
   const wDef = eq.reduce((n, e) => n + e.def * plusMul(e), 0);
   const cls = p.classId ? CLASSES[p.classId] : null;
-  const awakened = p.awakening ? 1.1 : 1;
+  const awakened = p.awakening || p.sacrifice ? 1.1 : 1;
   const avatar = cls?.passive === 'avatar' ? 1.2 : 1;
 
   let maxHp = (60 + s.vit * 9 + p.level * 6) * (1 + extra(p, 'vida') / 100);
   if (cls?.passive === 'aguante') maxHp *= 1.15;
+  if (p.primaryAffinity === 'viento') maxHp *= 0.9; // poca vida
+  if (p.primaryAffinity === 'tierra') maxHp *= 1.08;
+  maxHp *= 1 - Math.min(0.4, (p.stardust ?? 0) * 0.05); // el polvo estelar consume el cuerpo
+  const defMul = p.primaryAffinity === 'fuego' ? 0.85 : 1; // el fuego no se defiende
   const maxMp = (24 + s.int * 3 + p.level * 2) * (1 + extra(p, 'mana') / 100);
   return {
     maxHp: Math.round(maxHp * avatar),
     maxMp: Math.round(maxMp),
     atk: Math.round((s.fue * 2 + s.agi * 0.5 + wAtk) * awakened * avatar),
     mag: Math.round((s.int * 2 + s.per * 0.5 + wMag) * awakened * avatar),
-    def: Math.round((s.vit * 0.7 + s.fue * 0.2 + wDef) * avatar),
+    def: Math.round((s.vit * 0.7 + s.fue * 0.2 + wDef) * avatar * defMul),
     crit: Math.min(80, 5 + s.agi * 0.35 + s.per * 0.25 + extra(p, 'crit') + (cls?.passive === 'letal' ? 10 : 0) + (p.primaryAffinity === 'rayo' ? 10 : 0) + weaponCrit(p)),
     evasion: Math.min(45, 2 + s.agi * 0.3 + extra(p, 'evasion') + (p.primaryAffinity === 'viento' ? 8 : 0) + (perkIds(s).has('reflejos') ? 5 : 0)),
     agi: s.agi,
@@ -120,7 +124,7 @@ export function growthWeights(p: Player): Partial<Record<StatKey, number>> {
 /** Puntos de stat por nivel. */
 export function pointsPerLevel(p: Player): number {
   let n = 4;
-  if (p.awakening) n += 2;
+  if (p.awakening || p.sacrifice) n += 2;
   if (p.awakening?.mega) n += 1;
   if (p.classId && CLASSES[p.classId].kind !== 'base') n += 1;
   return n;

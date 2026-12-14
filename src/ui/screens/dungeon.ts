@@ -14,6 +14,7 @@ import type { App } from '../app';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
 import { CONSUMABLES } from '../../data/items';
+import { THEME_BY_ID } from '../../data/themes';
 
 export const ROOM_INFO: Record<RoomType, { icon: string; name: string; desc: string }> = {
   combate: { icon: '⚔️', name: 'Combate', desc: 'Monstruos al acecho.' },
@@ -50,10 +51,12 @@ export function dungeonScreen(app: App, g: Game): HTMLElement {
     h(
       'div',
       { class: 'dungeon-head' },
-      h('div', { class: 'dungeon-title' }, `${info.name} · rango ${dg.rank}${dg.element ? ` · ${AFFINITIES[dg.element].icon}` : ''}${dg.hidden ? ' · OCULTA' : ''}`),
+      h('div', { class: 'dungeon-title' }, `${dg.theme ? `${THEME_BY_ID[dg.theme].icon} ${THEME_BY_ID[dg.theme].name} · ` : ''}${info.name} · rango ${dg.rank}${dg.element ? ` · ${AFFINITIES[dg.element].icon}` : ''}${dg.hidden ? ' · OCULTA' : ''}`),
       h('div', { class: 'dungeon-sub' }, `Sala ${dg.room + 1} de ${dg.totalRooms}${dg.closesAt ? ` · se cierra en la sala ${dg.closesAt}` : ''}`),
       progress,
     ),
+    dg.ahead?.length ? h('div', { class: 'map-ahead' },
+      ...dg.ahead.map((set, i) => set.length ? h('div', { class: 'row-rooms' }, h('small', {}, i === 0 ? 'Después:' : 'Más allá:'), ...set.map((t) => h('span', { title: ROOM_INFO[t].name }, ROOM_INFO[t].icon))) : null)) : null,
     h('h2', { class: 'section-title' }, '¿POR DÓNDE SIGUES?'),
     h('div', { class: 'option-list' }, ...dg.choices.map((t) => roomCard(app, t, t !== 'secreta' || g.canEnterSecret(), () => app.act((gg) => gg.enterRoom(t))))),
     h(

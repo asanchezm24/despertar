@@ -16,6 +16,11 @@ export function defaultMeta(): Meta {
     history: [],
     titles: [],
     settings: { sound: true, haptics: true, textSpeed: 18 },
+    threatMax: 0,
+    recipes: [],
+    weak: {},
+    echoes: [],
+    daily: null,
   };
 }
 
@@ -24,7 +29,7 @@ export function normalizeMeta(m: Meta | null): Meta {
   if (!m) return defaultMeta();
   // Rellena campos nuevos si el guardado es de una versión anterior compatible.
   const d = defaultMeta();
-  return { ...d, ...m, codex: { ...d.codex, ...m.codex }, settings: { ...d.settings, ...m.settings } };
+  return { ...d, ...m, codex: { ...d.codex, ...m.codex }, settings: { ...d.settings, ...m.settings }, weak: { ...(m.weak ?? {}) } };
 }
 
 

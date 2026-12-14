@@ -3,8 +3,9 @@ import { panel, btn, bar, affinityChip, characterPortrait, playerPortrait } from
 import { STAT_NAMES, totalStats, expToNext, RANK_EXAM_LEVEL } from '../../core/player';
 import { STAT_KEYS } from '../../core/types';
 import { SKILLS } from '../../data/skills';
-import { CLASSES } from '../../data/classes';
+import { CLASSES, classTiers } from '../../data/classes';
 import { AFFINITIES, MASTERY_THRESHOLD, awakeningFor } from '../../data/affinities';
+import { IDENTITY, weaknessesOf } from '../../data/elements';
 import { MAX_SKILLS, type Game } from '../../core/game';
 import { AFFINITY_DOMAIN, AFFINITY_PASSIVES, STAT_PERKS, WEAPON_EXPERTISE, WEAPON_GROUPS, activePerks, skillMasteryLevel, weaponExpertise } from '../../data/progression';
 import { skillCostFor } from '../../core/game';
@@ -71,7 +72,10 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
       h('div', { class: 'hud-sub' }, `Nivel ${p.level} · EXP ${p.exp}/${expToNext(p.level)}`),
       h('div', { class: 'hud-sub' }, cls ? `${cls.icon} ${cls.name}` : 'Sin clase (cambio de clase al nivel 10)'),
       nextExam ? h('div', { class: 'hud-sub' }, `Examen a rango ${nextExam}: nivel ${RANK_EXAM_LEVEL[nextExam]}`) : null)),
-    cls?.passiveText ? panel('Pasiva de clase', h('p', {}, cls.passiveText)) : null,
+    cls?.passiveText ? panel('Pasivas de clase', h('p', {}, `Nv 10 · ${cls.passiveText}`), ...classTiers(p.classId).map((t) => h('p', { class: p.level >= t.level ? '' : 'note' }, `Nv ${t.level} · ${t.name}: ${t.text}${p.level >= t.level ? '' : ' (bloqueada)'}`))) : null,
+    panel('Tu afinidad en combate', h('p', {}, `${AFFINITIES[p.primaryAffinity].icon} Fuerte en ${IDENTITY[p.primaryAffinity].strong}.`), h('p', {}, `Débil: ${IDENTITY[p.primaryAffinity].weak}. Te vence ${weaknessesOf(p.primaryAffinity).map((w) => `${AFFINITIES[w].icon} ${AFFINITIES[w].name}`).join(', ')}.`)),
+    p.sacrifice ? panel('Sacrificio', h('p', {}, `Bendición de ${CLASSES[p.sacrifice]?.name ?? p.sacrifice}: +15 % de daño, puntos de despertar al subir de nivel. Ya no puedes despertar.`)) : null,
+    p.stardust ? panel('Polvo estelar', h('p', {}, `Consumido ${p.stardust} ${p.stardust === 1 ? 'vez' : 'veces'}: +${p.stardust * 6} % de daño, −${Math.min(40, p.stardust * 5)} % de vida máxima.`)) : null,
     aw ? panel(`👑 ${aw.title}`, h('p', {}, aw.passive)) : null,
     panel('Atributos', stats),
     panel('Combate', h('p', { class: 'note' }, `❤ ${d.maxHp} · ◆ ${d.maxMp}`), derivedGrid),

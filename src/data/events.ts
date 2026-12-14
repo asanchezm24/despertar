@@ -2,14 +2,14 @@
 // la lógica está aquí. Cada `run` devuelve las líneas de texto del resultado.
 
 import type { Game } from '../core/game';
-import { startCombat, type EnemySpec } from '../core/combat';
+import { makeSummon, startCombat, type EnemySpec } from '../core/combat';
 import { itemName, makeConsumable, makeEquipment, makeMaterial, rollRarity } from '../core/loot';
 import { rankAt, rankIndex, totalStats, formatStats, distribute, growthWeights } from '../core/player';
-import { AFFINITIES } from './affinities';
+import { AFFINITIES, AFFINITY_IDS, awakeningFor } from './affinities';
 import { SKILLS } from './skills';
 import { BASE_CLASSES, CLASSES } from './classes';
 import { SUMMONS } from './enemies';
-import type { BaseClassId, Rank, StatKey } from '../core/types';
+import type { BaseClassId, Contract, Rank, StatKey } from '../core/types';
 
 type Vars = Record<string, string | number>;
 
@@ -113,6 +113,13 @@ const canBuy = (g: Game, id: string, price: number) => g.p.gold >= price && g.ca
 
 const leave: EventChoice = { label: 'Marcharse', run: () => ['Decides no meterte.'] };
 
+/** Aviso del sacrificio de las clases ocultas. */
+function sacrificeLine(g: Game): string {
+  if (!g.p.awakening) return '⚠ Una clase oculta ocupa el lugar de un despertar: si aceptas, ya no podrás despertar. A cambio, su bendición: +3 a todo y +15 % de daño.';
+  const aw = awakeningFor(g.p.awakening.affinity, g.p.awakening.faction);
+  return `⚠ SACRIFICIO: perderás tu despertar (${aw.title}) y sus ataques. A cambio, la bendición de la clase: +3 a todo y +15 % de daño.`;
+}
+
 // ===================================================================
 export const EVENTS: EventDef[] = [
   // ===================================================================
@@ -151,6 +158,11 @@ export const EVENTS: EventDef[] = [
           },
         };
       }),
+      {
+        label: 'Ver el tablón de encargos con plazo', hint: `${(g.run.contracts ?? []).length}/2 aceptados · reputación ${g.run.guildRep ?? 0}`,
+        enabled: (gg) => (gg.run.contracts ?? []).length < 2,
+        run: (gg) => { gg.startEvent('guild_encargos'); return []; },
+      },
       {
         label: 'Aceptar un encargo de caza',
         hint: 'Combate · oro',
@@ -499,9 +511,10 @@ export const EVENTS: EventDef[] = [
     id: 'c_cha', context: 'city', character: 'cha-hae-in', title: 'Cha Hae-In', option: 'Una cazadora de rango S te observa', optionDesc: '0 días.', cost: 0, minRank: 'C', rare: true, weight: 0.5,
     text: ['Cha Hae-In, la mejor espadachina del país, te mira fijamente. «Tu maná… huele distinto. No es desagradable.»'],
     choices: [
-      { label: 'Pedirle que entrene contigo', run: (g) => { g.addStats({ agi: 2, fue: 1 }); g.p.inclination.guerrero += 2; return ['Entrenáis juntos. Es increíblemente rápida.', '+2 AGI, +1 FUE', reward(g, 'exp', 80 + lvl(g) * 12)]; } },
+      { label: 'Pedirle que entrene contigo', run: (g) => { g.setFlag('cha_1'); g.addStats({ agi: 2, fue: 1 }); g.p.inclination.guerrero += 2; return ['Entrenáis juntos. Es increíblemente rápida.', '+2 AGI, +1 FUE', reward(g, 'exp', 80 + lvl(g) * 12)]; } },
       {
         label: 'Proponerle una incursión juntos', hint: 'Se une 4 días', enabled: (g) => g.run.companions.length < 2, run: (g) => {
+          g.setFlag('cha_1');
           g.recruit(g.makeCompanion('guerrero', 'S', Math.max(lvl(g) + 8, 30), 'Cha Hae-In', { characterId: 'cha-hae-in', loyalty: 90, daysLeft: 4, wage: 0 }));
           g.resonance(5);
           return ['Acepta con una pequeña sonrisa. Cha Hae-In se une a tu grupo durante 4 días.'];
@@ -631,6 +644,7 @@ export const EVENTS: EventDef[] = [
     choices: [
       {
         label: 'Pedirle consejo', tone: 'epic', run: (g) => {
+          g.setFlag('jinwoo_1');
           g.resonance(30);
           g.addStats({ fue: 3, agi: 3, int: 3, vit: 3, per: 3 });
           const lines = ['«Sigue subiendo de nivel. Nunca te detengas.»', '+3 a todos tus stats'];
@@ -879,7 +893,7 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'x_umbral_premio', context: 'system', title: 'Cambio de clase oculto',
-    text: (g) => ['[SISTEMA] Has superado la Prueba del Umbral.', `¿Quieres cambiar tu clase${g.p.classId ? ` (${CLASSES[g.p.classId].name})` : ''} por la clase oculta NIGROMANTE?`],
+    text: (g) => ['[SISTEMA] Has superado la Prueba del Umbral.', `¿Quieres cambiar tu clase${g.p.classId ? ` (${CLASSES[g.p.classId].name})` : ''} por la clase oculta NIGROMANTE?`, sacrificeLine(g)],
     choices: [
       { label: 'Aceptar: convertirte en Nigromante', tone: 'epic', run: (g) => { g.setClass('nigromante'); g.resonance(10); return ['Los muertos se inclinan ante ti.', 'Clase: Nigromante.']; } },
       { label: 'Rechazar', run: (g) => [reward(g, 'stats', 4)] },
@@ -887,7 +901,7 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'x_sombras', context: 'hidden', title: 'Misión de cambio de clase', option: '[Misión oculta] El cambio de clase', optionDesc: 'Algo te llama desde la oscuridad. 1 día.', cost: 1,
-    condition: (g) => !!g.flag('sombras_1') && g.p.level >= 18 && g.run.counters.questsDone >= 3 && g.p.classId !== 'sombras',
+    condition: (g) => !!g.flag('sombras_1') && g.p.level >= 18 && g.run.counters.questsDone >= 3 && g.p.classId !== 'sombras' && g.p.classId !== 'nigromante',
     text: ['[SISTEMA] Misión de cambio de clase. Sobrevive y derrota al caballero que guarda el castillo.', 'Un caballero de armadura roja te espera con la espada desenvainada.'],
     choices: [
       { label: 'Aceptar la misión', tone: 'epic', run: (g) => { fight(g, 'x_sombras', [{ def: 'jefe_caballero', level: lvl(g) + 4, rank: g.p.rank, boss: true }, { def: 'caballero_maldito', level: lvl(g), rank: g.p.rank }, { def: 'caballero_maldito', level: lvl(g), rank: g.p.rank }], { names: ['Caballero de sangre', 'Guardia', 'Guardia'] }); return []; } },
@@ -897,7 +911,7 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'x_sombras_premio', context: 'system', title: 'El Monarca de las Sombras',
-    text: ['[SISTEMA] Has completado la misión de cambio de clase.', 'El caballero se arrodilla. Su sombra tiembla, esperando tu orden.', '¿Aceptas convertirte en MONARCA DE LAS SOMBRAS?'],
+    text: (g) => ['[SISTEMA] Has completado la misión de cambio de clase.', 'El caballero se arrodilla. Su sombra tiembla, esperando tu orden.', '¿Aceptas convertirte en MONARCA DE LAS SOMBRAS?', sacrificeLine(g)],
     choices: [
       {
         label: '«Levántate»', tone: 'epic', run: (g) => {
@@ -941,6 +955,480 @@ export const EVENTS: EventDef[] = [
       leave,
     ],
   },
+  {
+    id: 'guild_encargos', context: 'system', title: 'Tablón de encargos',
+    setup: (g, v) => { v.offers = JSON.stringify(g.contractOffers()); },
+    text: (g) => ['Encargos con plazo. Si los cumples: oro, reputación y equipo. Si fallas: multa, reputación, lealtad de tu grupo y un golpe a tus stats.', ...(g.run.contracts ?? []).map((c) => `En curso: ${c.text} (${c.progress}/${c.goal}, hasta el día ${c.deadline})`)],
+    choices: (g, v) => [
+      ...(JSON.parse(String(v.offers ?? '[]')) as Contract[]).map((c): EventChoice => ({
+        label: c.text, hint: `+${c.reward.gold} de oro · +${c.reward.rep} reputación${c.reward.item ? ` · objeto ${c.reward.item}` : ''}`,
+        enabled: () => (g.run.contracts ?? []).length < 2,
+        run: () => { g.acceptContract(c); return [`Aceptas: «${c.text}».`, `Plazo: día ${c.deadline}.`]; },
+      })),
+      leave,
+    ],
+  },
+
+  // ===================================================================
+  // V4 · CACERÍA DE LA FACCIÓN RIVAL (hordas → súbditos → rival)
+  // ===================================================================
+  {
+    id: 'hunt_horda', context: 'system', title: 'La Cacería',
+    text: (g) => {
+      const h = g.run.hunt!;
+      return [
+        h.wins === 0 ? '[SISTEMA] Algo te ha marcado. Un portal se abre sin aviso en tu calle.' : 'Otra vez. Huelen tu maná.',
+        `Son criaturas del ejército de ${h.lord}. Vienen a por ti.`,
+        h.by === 'monarca' ? 'Los Monarcas no perdonan a quien lleva la luz de los Gobernantes… o a quien podría hacerlo.' : 'Los Gobernantes no toleran a quien camina hacia la oscuridad… o a quien podría hacerlo.',
+      ];
+    },
+    choices: [
+      { label: 'Luchar', tone: 'epic', run: (g) => { fight(g, 'hunt_horda', g.huntSpecs(0)); return []; } },
+      { label: 'Huir por los tejados', hint: 'Pierdes oro y vida', run: (g) => { const lost = Math.round(g.p.gold * 0.15); g.p.gold -= lost; const d = g.hurt(0.25); return [`Escapas por poco. −${d} de vida y −${lost} de oro.`, 'Volverán.']; } },
+    ],
+    onWin: (g) => {
+      const h = g.run.hunt!;
+      h.wins++;
+      g.resonance(4);
+      if (h.wins >= 2) {
+        h.stage = 1;
+        h.wins = 0;
+        g.say('LA CACERÍA', ['Entre los cuerpos encuentras una marca: el sello de un súbdito.', 'La próxima vez no enviarán soldados rasos.'], 'bad');
+      }
+    },
+  },
+  {
+    id: 'hunt_subdito', context: 'system', title: 'Un súbdito del señor',
+    text: (g) => [`Un general de ${g.run.hunt!.lord} cruza el portal en persona.`, '«Mi señor quiere tu cabeza. Nada personal.»'],
+    choices: (g) => [
+      { label: 'Enfrentarte al súbdito', tone: 'epic', run: () => { fight(g, 'hunt_subdito', g.huntSpecs(1)); return []; } },
+      {
+        label: 'Pedir ayuda a tu facción', hint: g.p.awakening ? 'Tu despertar responde' : 'Necesitas haber despertado',
+        enabled: () => !!g.p.awakening,
+        run: () => {
+          const specs = g.huntSpecs(1);
+          fight(g, 'hunt_subdito', specs);
+          const c = g.run.combat;
+          if (c && g.p.awakening?.faction === 'monarca') {
+            c.log.push('Sombras que no son tuyas se alzan a tu lado: el Monarca de las Sombras te presta a uno de sus caballeros.');
+            makeSummon(g, c, 'sombra_caballero_rojo', 1);
+          } else if (c) {
+            c.log.push('Una luz cálida te envuelve: la bendición de los Gobernantes.');
+            for (const a of c.allies) a.statuses.push({ id: 'escudo', turns: 3, power: Math.round(a.maxHp * 0.3) });
+          }
+          return [];
+        },
+      },
+      { label: 'Huir', hint: 'Pierdes stats unos días', run: () => { g.addTempMod('vit', -3, 4, 'Herida de la Cacería'); return ['Huyes herido. −3 VIT durante 4 días.']; } },
+    ],
+    onWin: (g) => {
+      const h = g.run.hunt!;
+      h.stage = 2;
+      g.resonance(10);
+      g.giveUniqueReward(g.run.hunt!.by === 'monarca' ? 'colmillo_rey' : 'pluma_alba');
+      g.say('LA CACERÍA', ['El súbdito cae. Antes de morir, ríe:', `«No importa. ${h.rivalName} ya viene a por ti.»`], 'epic');
+    },
+  },
+  {
+    id: 'hunt_rival', context: 'system', title: 'El rival',
+    text: (g) => {
+      const h = g.run.hunt!;
+      const n = g.run.nemesis;
+      const isNem = !!n && h.rivalName === n.name;
+      if (isNem) n!.revealed = true;
+      return isNem
+        ? [`Es ${n!.name}. El cazador con el que te has cruzado todo este tiempo.`, `Sus ojos brillan con el poder de ${h.lord}.`, '«Lo siento. Me ofrecieron algo que no podía rechazar… y tú eres el precio.»']
+        : [`${h.rivalName}, el elegido de ${h.lord}, aparece frente a ti.`, '«Eres tú, entonces. Esperaba algo más.»'];
+    },
+    choices: (g) => [
+      { label: 'Luchar a muerte', tone: 'epic', run: () => { fight(g, 'hunt_rival', g.huntSpecs(2), { names: [g.run.hunt!.rivalName] }); return []; } },
+      {
+        label: `Apelar a ${g.nemesisName()}`, hint: 'Solo si confía en ti', visible: () => !!g.run.nemesis?.revealed && g.run.hunt!.rivalName === g.run.nemesis?.name,
+        enabled: () => (g.run.nemesis?.trust ?? 0) >= 40,
+        run: () => {
+          g.run.hunt!.stage = 3;
+          g.run.nemesis!.defeated = true;
+          g.resonance(20);
+          g.recruit(g.makeCompanion(g.run.nemesis!.cls, rankAt(rankIndex(g.p.rank) + 1), g.p.level + 3, g.run.nemesis!.name, { loyalty: 95, wage: 0 }));
+          return ['Le recuerdas todo lo que habéis vivido. Duda… y rompe el sello de su señor.', `${g.run.nemesis!.name} se une a ti.`, reward(g, 'stats', 5)];
+        },
+      },
+      { label: 'Huir (volverá)', run: () => { g.run.hunt!.last = g.run.day; g.hurt(0.3); return ['Escapas, pero no por mucho tiempo.']; } },
+    ],
+    onWin: (g) => {
+      const h = g.run.hunt!;
+      h.stage = 3;
+      if (g.run.nemesis && h.rivalName === g.run.nemesis.name) g.run.nemesis.defeated = true;
+      g.resonance(30);
+      g.addStats({ fue: 3, agi: 3, int: 3, vit: 3, per: 3 });
+      g.giveUniqueReward('espada_rival');
+      g.say('LA CACERÍA', [`${h.rivalName} ha caído.`, `${h.lord} tendrá que buscar otro elegido.`, '+3 a todo.'], 'epic');
+      g.checkMega();
+    },
+  },
+
+  // ===================================================================
+  // V4 · EL OTRO CAZADOR (némesis)
+  // ===================================================================
+  {
+    id: 'nem_encuentro', context: 'system', title: 'Otro cazador',
+    text: (g) => {
+      const n = g.run.nemesis!;
+      return [`En la puerta de la Asociación te cruzas con ${n.name}, ${CLASSES[n.cls].name.toLowerCase()} de afinidad ${AFFINITIES[n.aff].name.toLowerCase()}.`, 'Despertasteis el mismo día. Te mira como quien mide a un rival.'];
+    },
+    choices: [
+      { label: 'Proponer cooperar', run: (g) => { const n = g.run.nemesis!; n.met++; n.trust += 25; return ['Os repartís información de los portales de la zona.', reward(g, 'gold', 60 + lvl(g) * 6)]; } },
+      { label: 'Retarle a un duelo', run: (g) => { const n = g.run.nemesis!; n.met++; n.trust -= 10; fight(g, 'nem_duelo', [{ def: '', level: lvl(g) + 1, rank: g.p.rank, hunter: { cls: n.cls, aff: n.aff } }], { names: [n.name], nonLethal: true }); return []; } },
+      { label: 'Ignorarle', run: (g) => { g.run.nemesis!.met++; return ['Pasas de largo. Notas su mirada en la espalda.']; } },
+    ],
+  },
+  {
+    id: 'nem_duelo', context: 'system', title: 'Duelo',
+    text: ['…'], choices: [leave],
+    onWin: (g) => { const n = g.run.nemesis!; n.trust += 10; g.say('DUELO', [`${n.name} se levanta del suelo y se ríe. «La próxima vez no tendrás tanta suerte.»`, reward(g, 'exp', 60 + lvl(g) * 10)], 'good'); },
+    onLose: (g) => { const n = g.run.nemesis!; n.trust -= 5; g.say('DUELO', [`${n.name} te tiende la mano para levantarte. «Aún te falta.»`], 'bad'); },
+  },
+  {
+    id: 'nem_portal', context: 'system', title: 'Un portal compartido',
+    text: (g) => {
+      const n = g.run.nemesis!;
+      return n.trust >= 0
+        ? [`${n.name} te llama de madrugada: hay un portal que no puede cerrar solo.`]
+        : [`Te enteras de que ${n.name} ha reclamado el portal que tú habías encontrado… y ha vendido tu información.`];
+    },
+    choices: (g) => {
+      const n = g.run.nemesis!;
+      return n.trust >= 0
+        ? [
+          { label: 'Ir con él', tone: 'epic', run: () => { n.met++; n.trust += 20; fight(g, 'nem_juntos', [spec(g, 0, { elite: true }), spec(g, 0, { elite: true })]); g.run.combat?.allies.push({ uid: 'nem', name: n.name, side: 'ally', role: 'companion', refId: n.cls, level: lvl(g), hp: 60 + lvl(g) * 12, maxHp: 60 + lvl(g) * 12, atk: 8 + lvl(g) * 2.6, mag: 8 + lvl(g) * 2.6, def: lvl(g), agi: 12 + lvl(g), crit: 10, evasion: 5, statuses: [], tags: [] }); return []; } },
+          { label: 'Decirle que no', run: () => { n.met++; n.trust -= 10; return ['Cuelga sin despedirse.']; } },
+        ]
+        : [
+          { label: 'Ir a pedirle cuentas', tone: 'bad', run: () => { n.met++; n.trust -= 15; fight(g, 'nem_cuentas', [{ def: '', level: lvl(g) + 2, rank: g.p.rank, hunter: { cls: n.cls, aff: n.aff } }, { def: '', level: lvl(g), rank: g.p.rank, hunter: { cls: g.rng.pick(BASE_CLASSES), aff: g.rng.pick(['fuego', 'sombra', 'tierra']) } }], { names: [n.name, 'Su socio'], nonLethal: true }); return []; } },
+          { label: 'Dejarlo pasar', run: () => { n.met++; n.trust += 5; return ['No merece la pena. Por ahora.']; } },
+        ];
+    },
+  },
+  {
+    id: 'nem_juntos', context: 'system', title: 'Juntos', text: ['…'], choices: [leave],
+    onWin: (g) => g.say('PORTAL', [`Salís del portal cubiertos de polvo. ${g.nemesisName()} sonríe por primera vez.`, reward(g, 'item', 1)], 'good'),
+  },
+  {
+    id: 'nem_cuentas', context: 'system', title: 'Cuentas pendientes', text: ['…'], choices: [leave],
+    onWin: (g) => { g.run.nemesis!.trust -= 10; g.say('CUENTAS', ['Le dejas en el suelo. Te mira con odio.', reward(g, 'gold', 120 + lvl(g) * 10)], 'good'); },
+  },
+  {
+    id: 'nem_decision', context: 'system', title: 'El otro cazador',
+    text: (g) => {
+      const n = g.run.nemesis!;
+      if (g.run.hunt && g.run.hunt.rivalName === n.name && g.run.hunt.stage < 3) return [`${n.name} lleva días sin aparecer. Dicen que alguien con mucho poder le ha hecho una oferta.`];
+      return n.trust >= 30 ? [`${n.name} viene a verte. «He pensado mucho. Quiero luchar contigo, no contra ti.»`] : n.trust < 0 ? [`${n.name} te espera en un callejón con el arma desenvainada. «Solo puede quedar uno de los dos.»`] : [`${n.name} se despide: se marcha a otro país.`];
+    },
+    choices: (g) => {
+      const n = g.run.nemesis!;
+      if (g.run.hunt && g.run.hunt.rivalName === n.name && g.run.hunt.stage < 3) return [{ label: 'Tener un mal presentimiento', run: () => { n.met++; return []; } }];
+      if (n.trust >= 30) return [
+        { label: 'Aceptarle en tu grupo', enabled: () => g.run.companions.length < 2, run: () => { n.met++; n.defeated = true; g.recruit(g.makeCompanion(n.cls, g.p.rank, lvl(g) + 1, n.name, { loyalty: 90, wage: 0 })); return [`${n.name} se une a tu grupo. Lealtad 90.`]; } },
+        { label: 'Seguir cada uno su camino', run: () => { n.met++; n.defeated = true; return ['Os dais la mano.', reward(g, 'stats', 3)]; } },
+      ];
+      if (n.trust < 0) return [
+        { label: 'Luchar', tone: 'bad', run: () => { n.met++; fight(g, 'nem_final', [{ def: '', level: lvl(g) + 3, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, hunter: { cls: n.cls, aff: n.aff } }], { names: [n.name] }); return []; } },
+        { label: 'Pagarle para que se vaya', enabled: () => g.p.gold >= 300, run: () => { n.met++; n.defeated = true; g.p.gold -= 300; return ['Coge el dinero y desaparece. Algo te dice que no será la última vez que oigas su nombre.']; } },
+      ];
+      return [{ label: 'Despedirse', run: () => { n.met++; n.defeated = true; return ['Buena suerte.']; } }];
+    },
+  },
+  {
+    id: 'nem_final', context: 'system', title: 'Solo uno', text: ['…'], choices: [leave],
+    onWin: (g) => { g.run.nemesis!.defeated = true; g.resonance(15); g.giveUniqueReward('espada_rival'); g.say('NÉMESIS', [`${g.nemesisName()} cae. Ya no te perseguirá.`], 'epic'); },
+  },
+
+  // ===================================================================
+  // V4 · ENCUENTROS EN MAZMORRA
+  // ===================================================================
+  {
+    id: 'd_supervivientes', context: 'dungeon', title: 'Supervivientes', weight: 0.6,
+    condition: (g) => g.run.companions.length < 3 && !g.run.portalAllies?.length,
+    text: ['Dos cazadores heridos te apuntan con sus armas. Detrás de ellos, los cuerpos de su equipo.', '«¡No dispares! Nuestro grupo… no queda nadie. Déjanos ir contigo hasta el jefe.»'],
+    choices: [
+      {
+        label: 'Que vengan contigo', run: (g) => {
+          const names = ['Seo-Jin', 'Dong-Wook', 'Ha-Rin', 'Joon', 'Mi-Rae', 'Kyung'];
+          const picked = g.rng.sample(names, 2);
+          for (const nm of picked) {
+            const c = g.makeCompanion(g.rng.pick(BASE_CLASSES), g.p.rank, Math.max(1, lvl(g) - 1), nm, { daysLeft: 0, wage: 0, loyalty: 50 });
+            c.hp = Math.round(c.maxHp * 0.6);
+            g.run.companions.push(c);
+            (g.run.portalAllies ??= []).push(c.uid);
+          }
+          if (g.rng.chance(0.3)) g.setFlag('traidor', 1);
+          return [`${picked.join(' y ')} se unen a ti hasta salir del portal.`];
+        },
+      },
+      { label: 'Darles una poción y seguir solo', enabled: (g) => g.countItem('pocion_s') + g.countItem('pocion_m') > 0, run: (g) => { if (!g.consume('pocion_s')) g.consume('pocion_m'); g.align(2); return ['Te dan las gracias y se marchan hacia la salida.', reward(g, 'gold', 40 + lvl(g) * 4)]; } },
+      { label: 'Ignorarlos', run: (g) => { g.align(-1); return ['Sigues adelante.']; } },
+    ],
+  },
+  {
+    id: 'd_traidor', context: 'dungeon', title: 'Un cuchillo en la espalda', weight: 4,
+    condition: (g) => !!g.flag('traidor') && g.run.companions.some((c) => g.run.portalAllies?.includes(c.uid)),
+    text: (g) => {
+      const c = g.run.companions.find((x) => g.run.portalAllies?.includes(x.uid))!;
+      return [`${c.name} se queda atrás. Cuando te giras, tiene el arma en alto.`, '«¿De verdad creías que su equipo murió por los monstruos?»'];
+    },
+    choices: [
+      {
+        label: 'Defenderte', tone: 'bad', run: (g) => {
+          g.setFlag('traidor', 0);
+          const c = g.run.companions.find((x) => g.run.portalAllies?.includes(x.uid))!;
+          g.run.companions = g.run.companions.filter((x) => x !== c);
+          startCombat(g, [{ def: '', level: lvl(g) + 2, rank: g.p.rank, elite: true, name: c.name, hunter: { cls: c.classId as BaseClassId, aff: g.rng.pick(['sombra', 'fuego', 'viento']) } }], { type: 'event', eventId: 'd_traidor_fin' }, false);
+          return [];
+        },
+      },
+    ],
+  },
+  {
+    id: 'd_traidor_fin', context: 'system', title: 'Traición', text: ['…'], choices: [leave],
+    onWin: (g) => { g.align(1); g.say('TRAICIÓN', ['El traidor cae. Llevaba encima el botín de su antiguo equipo.', reward(g, 'item', 2), reward(g, 'gold', 100 + lvl(g) * 8)], 'good'); },
+  },
+  {
+    id: 'd_gremio_rival', context: 'dungeon', title: 'Gremio rival', weight: 1.1, minDay: 4,
+    text: ['Un grupo con el emblema de un gremio rival te corta el paso.', '«Este portal es nuestro. Deja lo que hayas encontrado y lárgate.»'],
+    choices: [
+      { label: 'Pagar (25 % de tu oro)', run: (g) => { const n = Math.round(g.p.gold * 0.25); g.p.gold -= n; return [`Les das ${n} de oro. Se ríen y te dejan pasar.`]; } },
+      { label: 'Negociar', hint: 'PER', enabled: () => true, run: (g) => per(g) >= 20 + rankIndex(g.p.rank) * 5 ? ['Les recuerdas que la Asociación vigila este portal. Se retiran refunfuñando.', reward(g, 'exp', 40 + lvl(g) * 6)] : ['No te creen. Te empujan contra la pared y se llevan algo de oro.', `−${(() => { const n = Math.round(g.p.gold * 0.15); g.p.gold -= n; return n; })()} de oro`] },
+      { label: 'Luchar', tone: 'epic', run: (g) => { const r = g.p.rank; fight(g, 'd_gremio_rival_fin', [0, 1, 2].map((i) => ({ def: '', level: lvl(g) + (i === 0 ? 1 : 0), rank: r, hunter: { cls: g.rng.pick(BASE_CLASSES), aff: g.rng.pick(AFFINITY_IDS) } }))); return []; } },
+    ],
+  },
+  {
+    id: 'd_gremio_rival_fin', context: 'system', title: 'Gremio rival', text: ['…'], choices: [leave],
+    onWin: (g) => g.say('GREMIO RIVAL', ['Huyen dejando atrás sus mochilas.', reward(g, 'gold', 120 + lvl(g) * 10), reward(g, 'consumable')], 'good'),
+  },
+  {
+    id: 'd_cazadores_malvados', context: 'dungeon', title: 'Cazadores sin escrúpulos', weight: 1, minDay: 6,
+    text: ['Oyes gritos. Dos cazadores están dejando atrás a un porteador herido como cebo para los monstruos.', '«Es lo que hay. Los porteadores son baratos.»'],
+    choices: [
+      { label: 'Intervenir', tone: 'epic', run: (g) => { g.align(3); fight(g, 'd_cazadores_fin', [0, 1].map(() => ({ def: '', level: lvl(g) + 1, rank: g.p.rank, hunter: { cls: g.rng.pick(BASE_CLASSES), aff: g.rng.pick(AFFINITY_IDS) } }))); return []; } },
+      { label: 'Mirar a otro lado', run: (g) => { g.align(-3); return ['Te alejas. Los gritos se apagan.']; } },
+    ],
+  },
+  {
+    id: 'd_cazadores_fin', context: 'system', title: 'Rescate', text: ['…'], choices: [leave],
+    onWin: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 5; g.say('RESCATE', ['El porteador te da las gracias llorando. La Asociación sabrá de esto.', '+5 de reputación', reward(g, 'stats', 2)], 'good'); },
+  },
+  {
+    id: 'd_rojo_historia', context: 'system', title: 'El portal rojo se alarga',
+    setup: (g, v) => { v.story = g.rng.int(0, 2); },
+    text: (_g, v) => [
+      [
+        '[SISTEMA] El portal ha cambiado. Ya no estás en una mazmorra: es un mundo de nieve infinita.',
+        'Una aldea de elfos de las nieves se prepara para la guerra. Su jefe, Baruka, te ha visto.',
+      ],
+      [
+        '[SISTEMA] El portal se expande. Bajo tus pies, una ciudad entera sumergida en la oscuridad.',
+        'Cientos de ojos se abren en las ventanas. Algo grande reina en esta ciudad.',
+      ],
+      [
+        '[SISTEMA] El portal te arrastra a un castillo que sube hasta el cielo.',
+        'En cada piso, un demonio guarda la escalera. En lo más alto, alguien te espera.',
+      ],
+    ][Number(v.story)],
+    choices: (g, v) => [
+      { label: 'Avanzar hacia el corazón del portal', tone: 'epic', run: () => { if (Number(v.story) === 0) g.setFlag('baruka', 1); if (Number(v.story) === 2) g.setFlag('castillo', 1); return ['El portal tiene 3 salas más. No hay salida hasta el final.']; } },
+      { label: 'Explorar con cuidado', run: () => [reward(g, 'consumable'), 'Encuentras provisiones de otro cazador que no tuvo tanta suerte.'] },
+    ],
+  },
+  {
+    id: 'd_baruka', context: 'dungeon', title: 'Baruka', weight: 8, once: true,
+    condition: (g) => !!g.flag('baruka') && g.run.dungeon?.kind === 'rojo',
+    text: ['El jefe de los elfos de las nieves salta desde un árbol. Su daga brilla con escarcha.', '«Humano. Has matado a mis hermanos. Tu sangre teñirá la nieve.»'],
+    choices: [{ label: 'Luchar contra Baruka', tone: 'epic', run: (g) => { fight(g, 'd_baruka', [{ def: 'elfo_hielo', level: lvl(g) + 3, rank: g.p.rank, boss: true, name: 'Baruka' }, { def: 'elfo_hielo', level: lvl(g), rank: g.p.rank, minion: true }]); return []; } }],
+    onWin: (g) => { g.giveUniqueReward('daga_baruka'); g.say('BARUKA', ['Baruka cae sobre la nieve. Su daga es tuya.'], 'epic'); },
+  },
+  {
+    id: 'd_castillo_avaricia', context: 'dungeon', title: 'El tesoro del castillo', weight: 8, once: true,
+    condition: (g) => !!g.flag('castillo') && g.run.dungeon?.kind === 'rojo',
+    text: ['En una sala de oro, sobre un pedestal, flota un orbe negro que late como un corazón.', 'Un demonio con una corona de llamas lo protege.'],
+    choices: [
+      { label: 'Desafiar al guardián', tone: 'epic', run: (g) => { fight(g, 'd_castillo_avaricia', [{ def: 'jefe_demonio', level: lvl(g) + 3, rank: g.p.rank, boss: true, name: 'Guardián de la avaricia' }]); return []; } },
+      { label: 'No tocar nada', run: () => ['A veces lo más sabio es no ser avaricioso.'] },
+    ],
+    onWin: (g) => { g.giveUniqueReward('orbe_avaricia'); g.say('CASTILLO', ['El orbe se posa en tu mano. Notas cómo tu magia se desborda.'], 'epic'); },
+  },
+  {
+    id: 'd_polvo_estelar', context: 'dungeon', title: 'Polvo estelar', weight: 0.8, minDay: 8, minRank: 'D',
+    text: (g) => [
+      'Una grieta en la pared deja escapar un polvo que brilla como un cielo nocturno.',
+      (g.p.stardust ?? 0) === 0 ? 'Los cazadores lo llaman «polvo estelar». Dicen que da un poder enorme. Dicen también que nadie lo ha usado dos veces y ha seguido siendo el mismo.' : `Ya lo has probado ${g.p.stardust} ${(g.p.stardust ?? 0) === 1 ? 'vez' : 'veces'}. Tu cuerpo lo pide.`,
+    ],
+    choices: [
+      {
+        label: 'Absorberlo', tone: 'bad', hint: 'Poder a cambio de vida; cada vez peor', run: (g) => {
+          g.p.stardust = (g.p.stardust ?? 0) + 1;
+          const n = g.p.stardust;
+          g.addStats({ fue: 2, int: 2 });
+          g.resonance(8);
+          g.addTempMod('vit', -n, 5 + n, 'Polvo estelar');
+          const lines = ['El polvo entra en tus venas. Todo brilla demasiado.', '+2 FUE, +2 INT, +6 % de daño permanente.', `−${n * 5} % de vida máxima permanente y −${n} VIT durante ${5 + n} días.`];
+          if (n >= 3 && !g.flag('itarim')) { g.setFlag('itarim', 1); lines.push('[SISTEMA] Algo te observa desde más allá de las estrellas. Itarim sabe tu nombre.'); }
+          return lines;
+        },
+      },
+      { label: 'Guardarlo para venderlo', run: (g) => [reward(g, 'gold', 150 + lvl(g) * 10)] },
+      { label: 'Sellar la grieta', run: (g) => { g.align(2); return ['Tapas la grieta con escombros.']; } },
+    ],
+  },
+  {
+    id: 'd_itarim', context: 'dungeon', title: 'El heraldo de Itarim', weight: 6, once: true,
+    condition: (g) => !!g.flag('itarim'),
+    text: ['La sala se llena de estrellas. Una figura sin rostro desciende del techo.', '«Has bebido de nosotros. Ahora nos perteneces… o demuéstranos que no.»'],
+    choices: [
+      { label: 'Luchar', tone: 'epic', run: (g) => { fight(g, 'd_itarim', [{ def: 'heraldo_itarim', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true }, { def: 'engendro_estelar', level: lvl(g), rank: g.p.rank, minion: true }]); return []; } },
+      { label: 'Aceptar su regalo', tone: 'bad', run: (g) => { g.giveUniqueReward('corona_estelar'); g.p.stardust = (g.p.stardust ?? 0) + 1; return ['Una corona de luz se posa en tu frente. Te sientes invencible. Duele.']; } },
+    ],
+    onWin: (g) => { g.p.stardust = Math.max(0, (g.p.stardust ?? 0) - 2); g.resonance(20); g.say('ITARIM', ['El heraldo se deshace en polvo. Parte de la corrupción abandona tu cuerpo.', 'Polvo estelar −2.', reward(g, 'item', 3)], 'epic'); },
+  },
+
+  // ===================================================================
+  // V4 · VIAJES
+  // ===================================================================
+  {
+    id: 'tr_eeuu', context: 'system', title: 'Nueva York',
+    text: ['Thomas Andre te recibe en la sede del gremio Scavenger con un apretón de manos que casi te rompe los dedos.', '«Así que tú eres el coreano del que habla todo el mundo. Demuéstralo.»'],
+    choices: [
+      { label: 'Entrenar con el Scavenger', run: (g) => { g.addStats({ fue: 2, vit: 2 }); return ['Entrenas con la élite de Estados Unidos.', '+2 FUE, +2 VIT']; } },
+      { label: 'Pedir un portal difícil', tone: 'epic', run: (g) => { fight(g, 'tr_eeuu_portal', [{ def: 'grotesco', level: lvl(g) + 3, rank: rankAt(rankIndex(g.p.rank) + 1), elite: true }, { def: 'grotesco', level: lvl(g) + 2, rank: g.p.rank }]); return []; } },
+    ],
+  },
+  {
+    id: 'tr_eeuu_portal', context: 'system', title: 'El Scavenger', text: ['…'], choices: [leave],
+    onWin: (g) => { g.giveUniqueReward('escudo_scavenger'); g.say('SCAVENGER', ['Thomas Andre aplaude. «Vale. Ahora sí.» Te regala la insignia del gremio.'], 'epic'); },
+  },
+  {
+    id: 'tr_china', context: 'system', title: 'Pekín',
+    text: ['Liu Zhigang te espera en lo alto de la Gran Muralla. Su espada no hace ruido al salir de la vaina.', '«Muéstrame tu esgrima.»'],
+    choices: [
+      { label: 'Combatir con él (amistoso)', tone: 'epic', run: (g) => { fight(g, 'tr_china_duelo', [{ def: '', level: lvl(g) + 6, rank: 'S', boss: true, hunter: { cls: 'guerrero', aff: 'viento' } }], { names: ['Liu Zhigang'], nonLethal: true }); return []; } },
+      { label: 'Observar su entrenamiento', run: (g) => { g.addStats({ agi: 2, per: 2 }); return ['Ves cosas que no sabías posibles.', '+2 AGI, +2 PER']; } },
+    ],
+  },
+  {
+    id: 'tr_china_duelo', context: 'system', title: 'Liu Zhigang', text: ['…'], choices: [leave],
+    onWin: (g) => { g.giveUniqueReward('pergamino_liu'); g.say('LIU ZHIGANG', ['Liu baja la espada, sorprendido. «Toma. Tú le darás mejor uso.»'], 'epic'); },
+    onLose: (g) => g.say('LIU ZHIGANG', ['«No está mal. Vuelve cuando seas más fuerte.»', reward(g, 'exp', 80 + lvl(g) * 12)], 'system'),
+  },
+  {
+    id: 'tr_japon', context: 'system', title: 'Tokio',
+    text: ['Goto Ryuji, el cazador más fuerte de Japón, te recibe con frialdad.', '«Corea siempre ha ido por detrás. Veamos si tú eres distinto.»'],
+    choices: [
+      { label: 'Aceptar su prueba', tone: 'epic', run: (g) => { fight(g, 'tr_japon_prueba', [{ def: 'gigante_hielo', level: lvl(g) + 3, rank: rankAt(rankIndex(g.p.rank) + 1), elite: true }, { def: 'grotesco', level: lvl(g) + 3, rank: g.p.rank, elite: true }]); return []; } },
+      { label: 'Visitar un santuario', run: (g) => { g.heal(1, 1); g.resonance(6); return ['Rezas en silencio. Te sientes en calma.']; } },
+    ],
+  },
+  {
+    id: 'tr_japon_prueba', context: 'system', title: 'Goto Ryuji', text: ['…'], choices: [leave],
+    onWin: (g) => g.say('GOTO RYUJI', ['Goto asiente, por fin. «Retiro lo dicho.»', reward(g, 'item', 3), reward(g, 'stats', 3)], 'epic'),
+  },
+  {
+    id: 'tr_europa', context: 'system', title: 'París',
+    text: ['Élodie Marchand, caballera de la Orden de París, te lleva a Notre-Dame. Bajo el altar se abre un portal negro.', '«Llevamos meses conteniéndolo. Los muertos no paran de salir.»'],
+    choices: [
+      { label: 'Entrar con la Orden', tone: 'epic', run: (g) => { fight(g, 'tr_europa_portal', [{ def: 'caballero_maldito', level: lvl(g) + 2, rank: g.p.rank, elite: true }, { def: 'espectro_cripta', level: lvl(g) + 1, rank: g.p.rank }, { def: 'espectro_cripta', level: lvl(g) + 1, rank: g.p.rank }]); return []; } },
+      { label: 'Estudiar en su biblioteca', run: (g) => { g.addStats({ int: 2, per: 2 }); return ['Lees sobre los Monarcas y los Gobernantes. +2 INT, +2 PER.', 'Hay un nombre que se repite: Ashborn.']; } },
+    ],
+  },
+  {
+    id: 'tr_europa_portal', context: 'system', title: 'La Orden de París', text: ['…'], choices: [leave],
+    onWin: (g) => { g.giveUniqueReward('sello_orden'); g.say('LA ORDEN', ['Élodie te entrega el sello de la Orden. «Siempre serás bienvenido en París.»'], 'epic'); },
+  },
+  {
+    id: 'tr_jeju', context: 'system', title: 'La incursión de Jeju',
+    text: ['Decenas de cazadores de rango S esperan en el muelle. La isla, al fondo, está cubierta de nidos.', 'Choi Jong-In repasa el plan: «Primero las obreras. Luego, la reina.»'],
+    choices: [
+      { label: 'Ir en primera línea', tone: 'epic', run: (g) => { fight(g, 'tr_jeju_frente', [{ def: 'hormiga_alada', level: lvl(g) + 3, rank: g.p.rank, elite: true }, { def: 'hormiga', level: lvl(g) + 2, rank: g.p.rank }, { def: 'hormiga', level: lvl(g) + 2, rank: g.p.rank }]); return []; } },
+      { label: 'Ir en retaguardia', run: (g) => [reward(g, 'exp', 100 + lvl(g) * 15)] },
+    ],
+  },
+  {
+    id: 'tr_jeju_frente', context: 'system', title: 'Primera línea', text: ['…'], choices: [leave],
+    onWin: (g) => { g.resonance(12); g.say('JEJU', ['Abres camino para los demás. Los cazadores coreanos gritan tu nombre.', reward(g, 'item', 3), reward(g, 'stats', 3)], 'epic'); },
+  },
+  {
+    id: 'tr_any_mercado', context: 'city', title: 'Mercado de reliquias', option: 'Mercado de reliquias local', optionDesc: 'Objetos de otro país. 0 días.', cost: 0,
+    condition: (g) => !!g.run.travel,
+    text: ['Un mercado lleno de objetos de portales que nunca has visto.'],
+    choices: [
+      { label: 'Comprar un objeto raro (250)', enabled: (g) => g.p.gold >= 250, run: (g) => { g.p.gold -= 250; return [reward(g, 'item', 2)]; } },
+      { label: 'Comprar esencias (120)', enabled: (g) => g.p.gold >= 120, run: (g) => { g.p.gold -= 120; g.addItem(makeMaterial(g.uid('i'), 'esencia_c', 2)); return ['+2 esencias.']; } },
+      leave,
+    ],
+  },
+  {
+    id: 'tr_any_cazadores', context: 'city', title: 'Cazadores locales', option: 'Un grupo local busca refuerzos', optionDesc: '1 día.', cost: 1,
+    condition: (g) => !!g.run.travel,
+    text: ['Un grupo de cazadores locales necesita a alguien más para un portal de su ciudad.'],
+    choices: [
+      { label: 'Ayudarles', tone: 'epic', run: (g) => { fight(g, 'tr_any_cazadores', [spec(g, 1, { elite: true }), spec(g, 0)]); return []; } },
+      leave,
+    ],
+    onWin: (g) => g.say('CAZADORES LOCALES', ['Te invitan a cenar y te pagan bien.', reward(g, 'gold', 150 + lvl(g) * 12), reward(g, 'consumable')], 'good'),
+  },
+
+  // ===================================================================
+  // V4 · PERSONAJES SEGÚN LA FACCIÓN Y CONTINUIDAD
+  // ===================================================================
+  {
+    id: 'c_jinwoo_2', context: 'city', character: 'sung-jin-woo', title: 'El hombre de negro vuelve', repeatable: true, once: true,
+    option: 'La sombra del tejado ha vuelto', optionDesc: '1 día.', cost: 1, minDay: 18, rare: true, weight: 2,
+    condition: (g) => !!g.flag('jinwoo_1') && !g.flag('jinwoo_2'),
+    text: ['El hombre de negro te espera junto a un portal que nadie más ve.', '«El día del Gran Portal no estarás solo. Pero antes quiero ver de qué estás hecho.»'],
+    choices: [
+      { label: 'Entrar con él', tone: 'epic', run: (g) => { fight(g, 'c_jinwoo_2', [spec(g, 1, { elite: true }), spec(g, 1, { elite: true }), spec(g, 1, { boss: true })]); g.run.combat?.allies.push(...[0, 1].map((i) => ({ uid: `jw${i}`, name: i ? 'Beru' : 'Igris', side: 'ally' as const, role: 'summon' as const, refId: i ? 'sombra_hormiga' : 'sombra_caballero_rojo', level: lvl(g), hp: 80 + lvl(g) * 14, maxHp: 80 + lvl(g) * 14, atk: 10 + lvl(g) * 3, mag: 10 + lvl(g) * 3, def: lvl(g), agi: 20 + lvl(g), crit: 15, evasion: 10, statuses: [], tags: ['sombra'], summonTurns: 999 }))); return []; } },
+      { label: 'Aún no estás preparado', run: () => ['«Lo estarás.» Desaparece en su sombra.'] },
+    ],
+    onWin: (g) => { g.setFlag('jinwoo_2', 1); g.resonance(20); g.say('SUNG JIN-WOO', ['«Bien. El último día, mira tu sombra.»', '[SISTEMA] Sung Jin-Woo te ayudará en el Gran Portal.'], 'epic'); },
+  },
+  {
+    id: 'c_cha_2', context: 'city', character: 'cha-hae-in', title: 'Cha Hae-In te busca', repeatable: true, once: true,
+    option: 'Cha Hae-In quiere volver a verte', optionDesc: '0 días.', cost: 0, minDay: 12, rare: true, weight: 1.5,
+    condition: (g) => !!g.flag('cha_1') && !g.flag('cha_2'),
+    text: ['«La última vez me salvaste la espalda. El gremio de los Cazadores prepara una incursión grande. Te quiero allí.»'],
+    choices: [
+      { label: 'Aceptar', run: (g) => { g.setFlag('cha_2', 1); g.addStats({ agi: 3, fue: 2 }); return ['La incursión sale bien. Cha Hae-In te regala su confianza… y un consejo de esgrima.', '+3 AGI, +2 FUE', reward(g, 'item', 2)]; } },
+      leave,
+    ],
+  },
+  {
+    id: 'c_faccion', context: 'city', title: 'La llamada de tu facción', once: true,
+    option: 'Tu despertar resuena con alguien', optionDesc: '0 días.', cost: 0, minDay: 10, weight: 1.2,
+    condition: (g) => !!g.p.awakening,
+    text: (g) => g.p.awakening!.faction === 'monarca'
+      ? ['Tu sombra se alarga sola hasta un callejón. Allí, un caballero de armadura negra hinca la rodilla.', '«Mi señor me envía. Los Monarcas cuidan de los suyos.»']
+      : ['Go Gun-Hee, el presidente de la Asociación, te recibe en su despacho. Sus ojos brillan con una luz que no es humana.', '«Un Gobernante me habla. Y me ha hablado de ti.»'],
+    choices: (g) => g.p.awakening!.faction === 'monarca'
+      ? [
+        { label: 'Aceptar al caballero', tone: 'epic', enabled: () => g.p.shadows.length < 6, run: () => { g.p.shadows.push('sombra_caballero'); return ['Un caballero de sombra se une a ti de forma permanente.']; } },
+        { label: 'Pedirle que te entrene', run: () => [reward(g, 'stats', 5)] },
+      ]
+      : [
+        { label: 'Recibir la bendición', tone: 'epic', run: () => { g.addStats({ vit: 3, int: 3 }); g.heal(1, 1); return ['La luz te atraviesa. +3 VIT, +3 INT.']; } },
+        { label: 'Pedir información sobre los Monarcas', run: () => { if (g.run.hunt) g.run.hunt.last = g.run.day + 3; return ['«Te dejarán en paz unos días. Aprovecha.»', reward(g, 'exp', 80 + lvl(g) * 10)]; } },
+      ],
+  },
+  {
+    id: 'c_eco', context: 'city', title: 'Un eco del pasado', rare: true, weight: 0.6, once: true,
+    option: 'Alguien con un rostro familiar te espera', optionDesc: '0 días.', cost: 0, minDay: 5,
+    condition: (g) => (g.meta.echoes ?? []).length > 0,
+    setup: (g, v) => { const e = g.rng.pick(g.meta.echoes); v.name = e.name; v.aff = e.affinity; v.res = e.result; v.lvl = e.level; },
+    text: (_g, v) => [`Un cazador llamado ${v.name} te mira como si te conociera de otra vida.`, v.res === 'win' ? '«Yo crucé el Gran Portal. Te diré cómo.»' : '«Yo no lo conseguí. No cometas mis errores.»'],
+    choices: (_g, v) => [
+      { label: 'Escuchar su consejo', run: (g) => [v.res === 'win' ? reward(g, 'stats', 4) : reward(g, 'exp', 100 + lvl(g) * 12)] },
+      { label: 'Batirte con su eco', tone: 'epic', run: (g) => { fight(g, 'c_eco', [{ def: '', level: Math.max(lvl(g) + 2, Number(v.lvl)), rank: g.p.rank, hunter: { cls: g.rng.pick(BASE_CLASSES), aff: String(v.aff) as 'fuego' } }], { names: [`Eco de ${v.name}`], nonLethal: true }); return []; } },
+    ],
+    onWin: (g) => g.say('ECO', ['El eco se disuelve con una sonrisa.', reward(g, 'item', 2)], 'good'),
+  },
+
 ];
 
 // Comprobación: evita ids duplicados durante el desarrollo.

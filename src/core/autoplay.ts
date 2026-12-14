@@ -3,7 +3,7 @@
 
 import { Game } from './game';
 import { totalStats } from './player';
-import { playerAct, finishCombat, skillUsable } from './combat';
+import { playerAct, finishCombat, skillUsable, skillPreview } from './combat';
 import { SKILLS } from '../data/skills';
 import { TEST_QUESTIONS, TEST_LENGTH } from '../data/test-questions';
 import { AFFINITY_IDS } from '../data/affinities';
@@ -25,7 +25,7 @@ export interface SimResult {
   stats: Record<string, number>;
 }
 
-export function simulateRun(meta: Meta, seed: number, opts: { tower?: boolean; maxSteps?: number } = {}): SimResult {
+export function simulateRun(meta: Meta, seed: number, opts: { tower?: boolean; maxSteps?: number; threat?: number } = {}): SimResult {
   const rng = new Rng(seed);
   const answers = rng.sample(TEST_QUESTIONS, TEST_LENGTH).map((q) => rng.pick(q.answers));
   const g = Game.create(meta, {
@@ -36,6 +36,7 @@ export function simulateRun(meta: Meta, seed: number, opts: { tower?: boolean; m
     secondAffinity: rng.pick(AFFINITY_IDS),
     relic: 'reliquia_fuerza',
     seed: seed * 7919,
+    threat: opts.threat,
   });
   const max = opts.maxSteps ?? 20000;
   let steps = 0;
@@ -87,6 +88,14 @@ function step(g: Game, rng: Rng, tower: boolean): void {
         }
         return;
       }
+      case 'branch':
+        g.popScene();
+        g.chooseBranch(scene.skill, rng.chance(0.5) ? 0 : 1);
+        return;
+      case 'fusion':
+        g.popScene();
+        g.fuseSkills(scene.recipe);
+        return;
       case 'classChange':
         g.popScene();
         g.setClass(scene.fusion ?? scene.options[0]);
@@ -119,13 +128,24 @@ function step(g: Game, rng: Rng, tower: boolean): void {
     }
     const nEnemies = r.combat.enemies.filter((e) => e.hp > 0).length;
     const summons = r.combat.allies.filter((a) => a.role === 'summon').length;
+    // Objetivo: primero el que esté roto o con guardia baja; si no, el de menos vida.
+    const alive = r.combat.enemies.filter((e) => e.hp > 0);
+    const tgt = [...alive].sort((a, b) => (a.broken ? -1 : 0) - (b.broken ? -1 : 0) || (a.guard ?? 9) - (b.guard ?? 9) || a.hp - b.hp)[0];
     const score = (id: string) => {
       const s = SKILLS[id];
       if (s.summon) return summons < 2 ? 3 : 0;
-      const base = s.scale === 'atk' ? pl.atk : s.scale === 'mag' ? pl.mag : (pl.atk + pl.mag) / 2;
+      const pv = skillPreview(g, id, tgt?.uid);
       const targets = s.target === 'all' ? nEnemies : 1;
-      return s.power * (s.hits ?? 1) * base * targets / 40 + (s.apply ? 0.3 : 0);
+      if (pv && pv.hits) return ((pv.min + pv.max) / 2) * pv.hits * targets / Math.max(1, (tgt?.maxHp ?? 100) / 8) + (s.apply ? 0.3 : 0) + (pv.element === 'debil' ? 1 : 0);
+      if (s.heal) return pl.hp < g.d.maxHp * 0.5 ? 4 : 0;
+      if (s.shield) return pl.hp < g.d.maxHp * 0.7 ? 1.5 : 0.2;
+      return s.apply ? 1 : 0.5;
     };
+    const charging = r.combat.enemies.some((e) => e.hp > 0 && e.charge && e.charge.turns <= 1);
+    if (charging && rng.chance(0.7)) {
+      playerAct(g, { type: 'defend' });
+      return;
+    }
     const danger = r.combat.enemies.some((e) => e.hp > 0 && ['ejecutar', 'devastar', 'aplastar'].includes(e.intent?.skill ?? ''));
     if (danger && pl.hp < d.maxHp * 0.6 && rng.chance(0.8)) {
       playerAct(g, { type: 'defend' });
@@ -136,7 +156,8 @@ function step(g: Game, rng: Rng, tower: boolean): void {
       playerAct(g, { type: 'defend' });
       return;
     }
-    playerAct(g, { type: 'skill', id: rng.chance(0.9) ? best : rng.pick(usable) });
+    const boost = (r.combat.impulse ?? 0) >= 3 || ((r.combat.impulse ?? 0) >= 1 && r.combat.enemies.some((e) => e.boss && e.hp > 0));
+    playerAct(g, { type: 'skill', id: rng.chance(0.9) ? best : rng.pick(usable), target: tgt?.uid, boost });
     return;
   }
   if (r.phase === 'dungeon' && r.dungeon) {
@@ -182,11 +203,17 @@ function step(g: Game, rng: Rng, tower: boolean): void {
     const portal = opts.find((o) => o.action === 'portal');
     const exam = opts.find((o) => o.action === 'exam');
     const final = opts.find((o) => o.action === 'final');
+    // Portales: evita los que van contra su afinidad si hay alternativa.
+    const portals = opts.filter((o) => o.action === 'portal');
+    const goodPortal = portals.find((o) => !o.desc.includes('⚠')) ?? portals[0];
+    const ret = opts.find((o) => o.action === 'return');
     if (final) pick = final;
     else if (hpLow && home) pick = home;
+    else if ((g.run.fatigue ?? 0) >= 6 && home) pick = home;
     else if (exam && rng.chance(0.7)) pick = exam;
-    else if (portal && rng.chance(0.55)) pick = portal;
-    else pick = rng.pick(opts);
+    else if (goodPortal && rng.chance(0.55)) pick = goodPortal;
+    else pick = rng.pick(opts.filter((o) => o !== ret) .length ? opts.filter((o) => o !== ret) : opts);
+    void portal;
     g.chooseDayOption(pick.id);
   }
 }

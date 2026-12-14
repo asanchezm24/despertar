@@ -35,7 +35,10 @@ export type StatusId =
   | 'sigilo'
   | 'enraizado'
   | 'cegado'
-  | 'provocar';
+  | 'provocar'
+  | 'paralizado'
+  | 'escarcha'
+  | 'reflejo';
 
 export interface Status {
   id: StatusId;
@@ -68,6 +71,8 @@ export interface Equipment {
   /** Efecto al golpear (clave de WEAPON_EFFECTS). Solo armas. */
   effect?: string;
   value: number;
+  /** Objeto único (de evento especial): id de UNIQUES. */
+  unique?: string;
 }
 
 export type ExtraKey = 'crit' | 'evasion' | 'vida' | 'mana' | 'robo' | 'oro' | 'exp';
@@ -119,6 +124,12 @@ export interface Player {
   skillUses?: Record<string, number>;
   /** Enemigos derrotados con cada tipo de arma (dominio de armas). */
   weaponKills?: Record<string, number>;
+  /** Rama elegida en la mejora de nivel 2 de cada ataque (0 = A, 1 = B). */
+  branches?: Record<string, number>;
+  /** Polvo estelar consumido (poder a cambio de corrupción). */
+  stardust?: number;
+  /** Bendición de la clase oculta tras sacrificar el despertar. */
+  sacrifice?: string;
 }
 
 export interface Companion {
@@ -165,6 +176,25 @@ export interface Combatant {
   portrait?: string;
   /** Ilustración SVG (arquetipo) para enemigos. */
   art?: string;
+  /** Afinidad elemental (enemigos). */
+  element?: AffinityId;
+  /** Guardia: se baja golpeando su debilidad; a 0 queda roto. */
+  guard?: number;
+  guardMax?: number;
+  /** Turnos que le quedan roto (aturdido y vulnerable). */
+  broken?: number;
+  /** Velocidad (orden de turnos). */
+  speed?: number;
+  /** Afijos de élite. */
+  affixes?: string[];
+  /** Mecánicas de jefe (id de BOSS_KITS). */
+  kit?: string;
+  /** Ataque cargado: se suelta cuando turns llega a 0. */
+  charge?: { skill: string; turns: number; text: string };
+  /** Cazador enemigo con clase y afinidad. */
+  hunter?: { cls: BaseClassId; aff: AffinityId };
+  /** Esbirro invocado durante el combate. */
+  minion?: boolean;
 }
 
 export interface CombatState {
@@ -187,6 +217,12 @@ export interface CombatState {
   mods: Record<string, number>;
   /** Pasiva "alba" usada. */
   revived?: boolean;
+  /** Impulso acumulado (0–3) y si el siguiente ataque va impulsado. */
+  impulse?: number;
+  /** Disparadores de jefe ya usados (umbral de vida, etc.). */
+  kitUsed?: string[];
+  /** Pociones usadas en este combate (límite). */
+  potions?: number;
 }
 
 export type CombatContext =
@@ -216,6 +252,14 @@ export interface DungeonState {
   hidden?: boolean;
   bossDefeated: boolean;
   gains: { exp: number; gold: number; items: number };
+  /** Temática (id de THEMES): decide enemigos, jefe y afinidad. */
+  theme?: string;
+  /** Las dos tandas de salas siguientes (mapa visible). */
+  ahead?: RoomType[][];
+  /** Salas añadidas cuando el portal se alarga. */
+  extended?: number;
+  /** Portal de un viaje (destino). */
+  local?: string;
 }
 
 // ===== Escenas (cola de pantallas) =====
@@ -223,7 +267,9 @@ export interface DungeonState {
 export type Scene =
   | { type: 'message'; title: string; lines: string[]; tone?: 'system' | 'good' | 'bad' | 'epic' }
   | { type: 'event'; eventId: string; vars?: Record<string, string | number> }
-  | { type: 'levelup'; level: number; options: string[] }
+  | { type: 'levelup'; level: number; options: string[]; title?: string; grant?: boolean }
+  | { type: 'branch'; skill: string }
+  | { type: 'fusion'; recipe: string }
   | { type: 'classChange'; options: string[]; fusion?: string }
   | { type: 'loot'; title: string; items: Item[] }
   | { type: 'awakening'; affinity: AffinityId; faction: Faction; mega: boolean }
@@ -291,6 +337,78 @@ export interface RunState {
   masteryRolled: AffinityId[];
   /** Tirada de mega despertar ya fallada/hecha en este umbral. */
   megaChecks: number;
+  /** Grado de Amenaza elegido (0 = normal). */
+  threat?: number;
+  /** Desafío diario (fecha AAAA-MM-DD). */
+  daily?: string;
+  /** Días seguidos sin descansar en casa. */
+  fatigue?: number;
+  /** Viaje en curso. */
+  travel?: { dest: string; daysLeft: number; total: number } | null;
+  /** Encargos del gremio con plazo. */
+  contracts?: Contract[];
+  /** Reputación con el gremio. */
+  guildRep?: number;
+  /** Cacería de la facción rival. */
+  hunt?: Hunt | null;
+  /** El otro cazador (rival que te recuerda). */
+  nemesis?: Nemesis | null;
+  /** Objetos únicos ya obtenidos en esta run. */
+  uniques?: string[];
+  /** Compañeros que solo vienen a este portal. */
+  portalAllies?: string[];
+}
+
+export interface Contract {
+  id: string;
+  kind: string;
+  text: string;
+  goal: number;
+  progress: number;
+  deadline: number;
+  /** Parámetro del objetivo (rango, temática…). */
+  param?: string;
+  reward: { gold: number; rep: number; item?: Rarity };
+}
+
+export interface Hunt {
+  /** Facción que te caza. */
+  by: Faction;
+  /** 0 hordas · 1 súbditos · 2 rival · 3 resuelta. */
+  stage: number;
+  /** Encuentros superados en la fase actual. */
+  wins: number;
+  /** Señor al que sirven (lore). */
+  lord: string;
+  rivalName: string;
+  rivalAff: AffinityId;
+  /** Día del último encuentro. */
+  last: number;
+}
+
+export interface Nemesis {
+  name: string;
+  cls: BaseClassId;
+  aff: AffinityId;
+  rank: Rank;
+  /** Confianza contigo (−100…100). */
+  trust: number;
+  /** Encuentros vividos. */
+  met: number;
+  /** Se ha revelado como Monarca/Fragmento rival. */
+  revealed: boolean;
+  defeated: boolean;
+  /** Último día en que apareció. */
+  last: number;
+}
+
+export interface Echo {
+  name: string;
+  classId: ClassId | null;
+  affinity: AffinityId;
+  level: number;
+  rank: Rank;
+  result: 'win' | 'lose';
 }
 
 export interface RunSummary {
@@ -322,4 +440,14 @@ export interface Meta {
   /** Títulos permanentes (p. ej. piso 100 de la Torre). */
   titles: string[];
   settings: { sound: boolean; haptics: boolean; textSpeed: number };
+  /** Grado de Amenaza máximo desbloqueado. */
+  threatMax: number;
+  /** Fusiones de ataques descubiertas (recetas). */
+  recipes: string[];
+  /** Debilidades descubiertas por enemigo. */
+  weak: Record<string, AffinityId[]>;
+  /** Personajes de runs anteriores (ecos). */
+  echoes: Echo[];
+  /** Mejor resultado del desafío diario. */
+  daily: { date: string; result: 'win' | 'lose'; day: number; level: number } | null;
 }

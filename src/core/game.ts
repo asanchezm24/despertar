@@ -22,15 +22,24 @@ import {
 } from './player';
 import {
   itemName, makeConsumable, makeEquipment, makeMaterial, materialForRank, renameForEffect, randomConsumableId, rollRarity,
-  RANK_LEVEL, itemValue,
+  RANK_LEVEL, itemValue, makeUnique, UNIQUES,
 } from './loot';
+
+function reward100(g: Game): string {
+  return `+${g.gainGold(100 + g.p.level * 10)} de oro`;
+}
 import {
   RANKS, RARITIES, STAT_KEYS,
   type AffinityId, type BaseClassId, type Companion, type DayOption, type DungeonKind, type Equipment, type Faction,
-  type Item, type Meta, type Player, type Rank, type Rarity, type RoomType, type RunState, type Scene, type StatKey,
+  type Contract, type Item, type Meta, type Player, type Rank, type Rarity, type RoomType, type RunState, type Scene, type StatKey,
   type Stats,
 } from './types';
 import { startCombat, type EnemySpec } from './combat';
+import { THEMES, THEME_BY_ID } from '../data/themes';
+import { FUSIONS, FUSION_BY_ID } from '../data/fusions';
+import { IDENTITY, LACK_INFO, BEATS } from '../data/elements';
+import { classTiers } from '../data/classes';
+import { DESTINATIONS, DEST_BY_ID } from '../data/travel';
 
 export const MAX_SKILLS = 6;
 export const BAG_SIZE = 16;
@@ -46,7 +55,31 @@ export interface CreationInput {
   relic?: string;
   /** Semilla fija (tests/simulación). */
   seed?: number;
+  /** Grado de Amenaza (0 = normal). */
+  threat?: number;
+  /** Desafío diario: fecha AAAA-MM-DD (fija la semilla). */
+  daily?: string;
 }
+
+/** Niveles de los enemigos por rango del portal: [al empezar la run, al final]. */
+export const PORTAL_BANDS: Record<Rank, [number, number]> = {
+  E: [2, 9], D: [6, 15], C: [10, 20], B: [15, 26], A: [20, 32], S: [26, 40],
+};
+
+/** Grados de Amenaza: cada uno suma al anterior. */
+export const THREATS: { name: string; desc: string }[] = [
+  { name: 'Normal', desc: 'La experiencia de siempre.' },
+  { name: 'Amenaza I', desc: 'Enemigos +1 nivel.' },
+  { name: 'Amenaza II', desc: 'Élites con un afijo más.' },
+  { name: 'Amenaza III', desc: 'Los jefes empiezan con su escolta.' },
+  { name: 'Amenaza IV', desc: 'Curación en descanso reducida.' },
+  { name: 'Amenaza V', desc: 'Enemigos +2 niveles.' },
+  { name: 'Amenaza VI', desc: 'Cacería garantizada y más agresiva.' },
+  { name: 'Amenaza VII', desc: 'Tiendas un 25 % más caras.' },
+  { name: 'Amenaza VIII', desc: 'Solo 1 poción por combate.' },
+  { name: 'Amenaza IX', desc: 'Enemigos +3 niveles.' },
+  { name: 'Amenaza X', desc: 'El Gran Portal se abre el día 30.' },
+];
 
 export const RELICS: Record<string, { name: string; desc: string }> = {
   reliquia_fuerza: { name: 'Guantelete del coloso', desc: '+4 FUE, +2 VIT' },
@@ -163,7 +196,8 @@ export class Game {
    */
   static create(metaIn: Meta, input: CreationInput): Game {
     const meta: Meta = structuredClone(metaIn);
-    const rng = new Rng(input.seed ?? Rng.newSeed());
+    const dailySeed = input.daily ? [...input.daily].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) : undefined;
+    const rng = new Rng(input.seed ?? dailySeed ?? Rng.newSeed());
     const lg = legacy(meta.legacyFloor);
 
     const stats: Stats = { fue: 6, agi: 6, int: 6, vit: 6, per: 6 };
@@ -244,7 +278,18 @@ export class Game {
       buffs: {},
       masteryRolled: [],
       megaChecks: 0,
+      threat: Math.max(0, Math.min(meta.threatMax ?? 0, input.threat ?? 0)),
+      daily: input.daily,
+      fatigue: 0,
+      travel: null,
+      contracts: [],
+      guildRep: 0,
+      hunt: null,
+      nemesis: null,
+      uniques: [],
+      portalAllies: [],
     };
+    if ((run.threat ?? 0) >= 10) run.maxDays = 30;
     const g = new Game(run, meta);
 
     // Equipo inicial
@@ -287,10 +332,39 @@ export class Game {
     }
     meta.legacyFloor = 0; // el legado solo dura una run (ya copiado en run.legacyFloor)
 
+    g.setupStory();
     g.prepareServices(0.35);
     g.newDayOptions();
     g.maybeNewQuest();
     return g;
+  }
+
+  /** Decide la historia de la run: si habrá Cacería (y de quién) y quién será tu némesis. */
+  setupStory(): void {
+    const r = this.run;
+    const huntChance = (r.threat ?? 0) >= 6 ? 1 : 0.55;
+    if (this.rng.chance(huntChance)) {
+      // Te caza la facción contraria a la tuya (si no has despertado, una al azar).
+      const by: Faction = this.p.awakening ? (this.p.awakening.faction === 'monarca' ? 'fragmento' : 'monarca') : this.rng.chance(0.5) ? 'monarca' : 'fragmento';
+      const lords = by === 'monarca'
+        ? ['el Monarca de las Bestias', 'el Monarca de la Plaga', 'el Rey de los Demonios', 'el Monarca de la Escarcha', 'el Monarca de los Gigantes', 'el Monarca de la Destrucción', 'el Monarca de la Transfiguración']
+        : ['el Gobernante de la Luz', 'el Gobernante del Juicio', 'el Gobernante de las Estrellas', 'Itarim'];
+      const rivalAff = this.rng.pick(AFFINITY_IDS);
+      r.hunt = { by, stage: 0, wins: 0, lord: this.rng.pick(lords), rivalName: '', rivalAff, last: 0 };
+    }
+    const names = ['Baek Do-Hyun', 'Kim Seo-Jun', 'Park Ha-Eun', 'Yoon Tae-Min', 'Han Ji-Woo', 'Oh Min-Jae', 'Lim Soo-Ah', 'Jang Woo-Seok'];
+    const cls = this.rng.pick(BASE_CLASSES);
+    r.nemesis = {
+      name: this.rng.pick(names), cls, aff: this.rng.pick(AFFINITY_IDS), rank: this.p.rank,
+      trust: 0, met: 0, revealed: false, defeated: false, last: 0,
+    };
+    // Si hay Cacería, a veces el otro cazador es quien acaba siendo el rival.
+    if (r.hunt && this.rng.chance(0.45)) {
+      r.hunt.rivalName = r.nemesis.name;
+      r.hunt.rivalAff = r.nemesis.aff;
+    } else if (r.hunt) {
+      r.hunt.rivalName = r.hunt.by === 'monarca' ? 'el Heraldo del Monarca' : 'el Heraldo de la Luz';
+    }
   }
 
   applyRelic(id: string): void {
@@ -390,6 +464,10 @@ export class Game {
     this.heal(0.3, 0.3);
     const options = this.skillOptions(3);
     this.push({ type: 'levelup', level: p.level, options });
+    for (const k of Object.keys(this.run.flags)) if (k.startsWith('fusion_no_')) delete this.run.flags[k];
+    for (const t of classTiers(p.classId)) {
+      if (t.level === p.level) this.say('PASIVA DE CLASE', [`Nivel ${p.level}: has desbloqueado «${t.name}».`, t.text], 'epic');
+    }
     this.say('SUBIDA DE NIVEL', [`Nivel ${p.level}.`, formatStats(gained)], 'good');
     // La elección se prepara al terminar la acción (settle), con todos sus efectos aplicados.
     if (p.level === CLASS_CHANGE_LEVEL && !p.classId) this.run.flags.classPending = 1;
@@ -433,6 +511,11 @@ export class Game {
     return out;
   }
 
+  /** Habilidades sin contar el ataque básico (las que ocupan hueco). */
+  slotSkills(): string[] {
+    return this.p.skills.filter((s) => s !== 'atacar');
+  }
+
   /** Aprende una habilidad. Si hay que sustituir, `replace` indica cuál. */
   learnSkill(id: string, replace?: string): boolean {
     const p = this.p;
@@ -451,9 +534,60 @@ export class Game {
     return this.p.skills.filter((s) => s !== 'atacar').length >= MAX_SKILLS;
   }
 
-  /** Concede una habilidad exclusiva (clase/despertar) aunque esté lleno: la añade por encima del límite. */
+  /**
+   * Concede una habilidad (clase, despertar, evento). Respeta los 6 huecos: si estás lleno,
+   * te deja elegir cuál olvidar (o renunciar a la nueva).
+   */
   grantSkill(id: string): void {
-    if (!this.p.skills.includes(id)) this.p.skills.push(id);
+    if (this.p.skills.includes(id)) return;
+    if (!this.skillsFull()) {
+      this.p.skills.push(id);
+      return;
+    }
+    this.push({ type: 'levelup', level: this.p.level, options: [id], title: 'NUEVA HABILIDAD', grant: true });
+  }
+
+  // ===================================================================
+  // Fusión de ataques
+  // ===================================================================
+
+  /** Recetas que se pueden fusionar ahora. Con receta conocida basta con tener los dos ataques. */
+  availableFusions(): string[] {
+    const has = (id: string) => this.p.skills.includes(id);
+    const lvl = (id: string) => skillMasteryLevel(this.p.skillUses?.[id] ?? 0);
+    return FUSIONS.filter((f) => has(f.a) && has(f.b) && !has(f.result) &&
+      (this.meta.recipes.includes(f.id) || (lvl(f.a) >= 1 && lvl(f.b) >= 1))).map((f) => f.id);
+  }
+
+  /** Ofrece las fusiones disponibles que no se hayan rechazado desde la última subida de nivel. */
+  checkFusions(): void {
+    for (const id of this.availableFusions()) {
+      if (this.flag(`fusion_no_${id}`) || this.run.queue.some((q) => q.type === 'fusion' && q.recipe === id)) continue;
+      this.push({ type: 'fusion', recipe: id });
+    }
+  }
+
+  fuseSkills(recipe: string): boolean {
+    const f = FUSION_BY_ID[recipe];
+    if (!f || !this.p.skills.includes(f.a) || !this.p.skills.includes(f.b)) return false;
+    const i = this.p.skills.indexOf(f.a);
+    this.p.skills[i] = f.result;
+    this.p.skills = this.p.skills.filter((s) => s !== f.b);
+    const uses = (this.p.skillUses ??= {});
+    uses[f.result] = 0;
+    if (!this.meta.recipes.includes(f.id)) this.meta.recipes.push(f.id);
+    this.resonance(6);
+    this.say('FUSIÓN DE ATAQUES', [`${SKILLS[f.a].name} + ${SKILLS[f.b].name} → «${SKILLS[f.result].name}».`, SKILLS[f.result].desc, 'Has liberado un hueco. La receta queda en el Códice.'], 'epic');
+    return true;
+  }
+
+  refuseFusion(recipe: string): void {
+    this.setFlag(`fusion_no_${recipe}`);
+  }
+
+  /** Elige la rama de mejora de nivel 2 de un ataque. */
+  chooseBranch(skill: string, branch: number): void {
+    (this.p.branches ??= {})[skill] = branch;
   }
 
   // ===================================================================
@@ -497,10 +631,27 @@ export class Game {
       }
     }
     this.push({ type: 'classChange', options, fusion });
+    const lack = LACK_INFO[IDENTITY[this.p.primaryAffinity].lacks];
+    const good = options.filter((o) => lack.classes.includes(o)).map((o) => CLASSES[o].name);
+    this.say('CONSEJO DEL SISTEMA', [
+      `Tu afinidad ${AFFINITIES[this.p.primaryAffinity].name}: fuerte en ${IDENTITY[this.p.primaryAffinity].strong}; débil porque ${lack.text}.`,
+      good.length ? `Entre tus opciones, ${good.join(' y ')} cubre${good.length > 1 ? 'n' : ''} esa carencia.` : 'Ninguna de tus opciones cubre del todo esa carencia: elige con cuidado.',
+    ]);
   }
 
   setClass(id: string): void {
     const cls = CLASSES[id];
+    // Clase oculta = sacrificio: pierdes el despertar (y sus ataques) a cambio de su bendición.
+    if (cls.kind === 'oculta' && this.p.awakening) {
+      const aw = awakeningFor(this.p.awakening.affinity, this.p.awakening.faction);
+      this.p.skills = this.p.skills.filter((s) => !aw.skills.includes(s));
+      this.p.awakening = null;
+      this.p.sacrifice = id;
+      this.addStats({ fue: 3, agi: 3, int: 3, vit: 3, per: 3 });
+      this.say('SACRIFICIO', [`Renuncias a ser ${aw.title}.`, `A cambio, la clase ${cls.name} te bendice: +3 a todo y +15 % de daño permanente.`], 'epic');
+    } else if (cls.kind === 'oculta') {
+      this.p.sacrifice = id;
+    }
     this.p.classId = id;
     for (const s of cls.grants) this.grantSkill(s);
     if (!this.meta.codex.classes.includes(id)) this.meta.codex.classes.push(id);
@@ -561,6 +712,13 @@ export class Game {
   }
 
   awaken(affinity: AffinityId, mega: boolean, atStart = false): void {
+    // Una clase oculta ya ha ocupado el lugar del despertar.
+    if (this.p.classId && CLASSES[this.p.classId].kind === 'oculta') {
+      this.resonance(10);
+      this.addStats({ fue: 1, agi: 1, int: 1, vit: 1, per: 1 });
+      this.say('SISTEMA', ['Tu afinidad intenta despertar, pero el poder de tu clase oculta lo absorbe.', '+1 a todo.']);
+      return;
+    }
     const faction = this.factionRoll();
     const def = awakeningFor(affinity, faction);
     this.p.awakening = { affinity, faction, mega };
@@ -744,6 +902,7 @@ export class Game {
       this.run.day++;
       this.dailyTick();
     }
+    this.storyTick();
     this.run.usedToday = [];
     this.run.guildRecruits = undefined;
     this.prepareServices(0.35);
@@ -782,6 +941,23 @@ export class Game {
       }
       c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * 0.25));
     }
+    // Fatiga del sistema: muchos días seguidos sin descansar pasan factura.
+    this.run.fatigue = (this.run.fatigue ?? 0) + 1;
+    if ((this.run.fatigue ?? 0) === 6) this.say('FATIGA', ['Llevas muchos días sin descansar. Tu cuerpo lo nota.', 'Descansa en casa para recuperarte.'], 'bad');
+    if ((this.run.fatigue ?? 0) >= 6) this.addTempMod(this.rng.pick(STAT_KEYS), -1, 1, 'Fatiga');
+    // Viaje
+    const tr = this.run.travel;
+    if (tr) {
+      tr.daysLeft--;
+      if (tr.daysLeft <= 0) this.endTravel(false);
+    }
+    // Encargos del gremio vencidos
+    for (const c of [...(this.run.contracts ?? [])]) {
+      if (this.run.day > c.deadline) {
+        this.run.contracts = this.run.contracts!.filter((x) => x !== c);
+        this.failContract(c);
+      }
+    }
     // Misión diaria vencida
     const q = this.run.quest;
     if (q && !q.done && this.run.day > q.deadline) {
@@ -797,7 +973,11 @@ export class Game {
       r.dayOptions = [{ id: 'final', action: 'final', label: 'Entrar en el Gran Portal', desc: 'El jefe final te espera. Prepárate bien antes de entrar.', cost: 0 }];
       return;
     }
-    opts.push({ id: 'home', action: 'home', label: 'Quedarse en casa', desc: 'Recuperas vida y maná. Sin experiencia.', cost: 1 });
+    if (r.travel) {
+      r.dayOptions = this.travelOptions();
+      return;
+    }
+    opts.push({ id: 'home', action: 'home', label: 'Quedarse en casa', desc: `Recuperas vida y maná. Sin experiencia.${(r.fatigue ?? 0) >= 4 ? ' Quita la fatiga.' : ''}`, cost: 1 });
 
     // Entrenamientos (2 distintos). Con Ímpetu, el primero del día no gasta el día.
     const trainings = this.rng.sample(TRAININGS, 2);
@@ -820,8 +1000,17 @@ export class Game {
     }
 
     // Gremio
-    if (this.rng.chance(0.45)) {
-      opts.push({ id: 'guild', action: 'guild', label: 'Visitar el gremio', desc: 'Reclutar compañeros o aceptar encargos.', cost: 1 });
+    if (this.rng.chance(0.5)) {
+      opts.push({ id: 'guild', action: 'guild', label: 'Visitar el gremio', desc: 'Reclutar compañeros o aceptar encargos con plazo.', cost: 1 });
+    }
+
+    // Invitaciones de viaje (a partir del día 6, una a la vez)
+    if (r.day >= 6 && r.day <= r.maxDays - 6 && this.rng.chance(0.3)) {
+      const ok = DESTINATIONS.filter((d) => rankIndex(this.p.rank) >= rankIndex(d.minRank) && !this.flag(`viaje_${d.id}`));
+      if (ok.length) {
+        const d = this.rng.pick(ok);
+        opts.push({ id: `travel_${d.id}`, action: 'travel', label: `${d.icon} Viajar a ${d.name}`, desc: `${d.desc} Te recibe ${d.host}. ${d.stay + 1} días fuera.`, cost: 1, payload: { dest: d.id } });
+      }
     }
 
     // Eventos de ciudad
@@ -839,8 +1028,186 @@ export class Game {
     r.dayOptions = opts;
   }
 
-  private portalOption(i: number, safe = false): DayOption {
+  // ===================================================================
+  // Historia de la run: Cacería, némesis
+  // ===================================================================
+
+  /** Cada nuevo día: la Cacería escala y el otro cazador reaparece. */
+  storyTick(): void {
+    const r = this.run;
+    if (r.phase !== 'day' || r.combat || r.day >= r.maxDays) return;
+    const h = r.hunt;
+    if (h && h.stage < 3 && r.day >= 7 && r.day - h.last >= (h.stage === 0 ? 4 : 5) && !r.travel) {
+      const chance = (r.threat ?? 0) >= 6 ? 0.6 : 0.35;
+      if (h.stage === 2 ? r.day >= 24 : this.rng.chance(chance)) {
+        h.last = r.day;
+        this.startEvent(h.stage === 0 ? 'hunt_horda' : h.stage === 1 ? 'hunt_subdito' : 'hunt_rival');
+        return;
+      }
+    }
+    const n = r.nemesis;
+    if (n && !n.defeated && !r.travel && r.day >= 4 && r.day - n.last >= 6 && this.rng.chance(0.25)) {
+      n.last = r.day;
+      this.startEvent(n.met === 0 ? 'nem_encuentro' : n.met === 1 ? 'nem_portal' : 'nem_decision');
+    }
+  }
+
+  /** Nombre del cazador némesis (para textos). */
+  nemesisName(): string {
+    return this.run.nemesis?.name ?? 'el otro cazador';
+  }
+
+  /** Grupo de la Cacería según la fase. */
+  huntSpecs(stage: number): EnemySpec[] {
+    const h = this.run.hunt!;
+    const rank = this.p.rank;
+    const mon = h.by === 'monarca';
+    if (stage === 0) {
+      const pool = mon ? ['espectro_cripta', 'bestia_colmillo', 'hormiga_alada', 'esqueleto', 'lobo_infernal'] : ['soldado_luz', 'engendro_estelar', 'grifo'];
+      return Array.from({ length: 3 }, () => ({ def: this.rng.pick(pool), level: this.p.level, rank }));
+    }
+    if (stage === 1) {
+      const sub = mon ? this.rng.pick(['jefe_espectral', 'jefe_reina_plaga', 'jefe_lobo', 'jefe_hielo']) : this.rng.pick(['jefe_heraldo', 'heraldo_itarim']);
+      return [{ def: sub, level: this.p.level + 1, rank, boss: true }, { def: mon ? 'espectro_demoniaco' : 'soldado_luz', level: this.p.level - 1, rank, minion: true }];
+    }
+    return [{ def: 'cazador', level: this.p.level + 3, rank: rankAt(rankIndex(rank) + 1), boss: true, kit: 'rival', name: h.rivalName, hunter: { cls: this.run.nemesis?.cls ?? 'guerrero', aff: h.rivalAff } }];
+  }
+
+  /** Da un objeto único (una sola vez por run). */
+  giveUniqueReward(id: string): void {
+    const got = (this.run.uniques ??= []);
+    if (got.includes(id)) {
+      this.say('BOTÍN', [reward100(this)], 'good');
+      return;
+    }
+    got.push(id);
+    const it = makeUnique(this.rng, this.uid('i'), id, this.p.level);
+    this.addItem(it);
+    this.resonance(10);
+    this.say('OBJETO ÚNICO', [`Obtienes: ${it.name}.`, UNIQUES[id].desc], 'epic');
+  }
+
+  // ===================================================================
+  // Viajes
+  // ===================================================================
+
+  startTravel(dest: string): void {
+    const d = DEST_BY_ID[dest];
+    if (!d) return;
+    this.setFlag(`viaje_${d.id}`);
+    this.run.travel = { dest: d.id, daysLeft: d.stay + 1, total: d.stay + 1 };
+    this.say('VIAJE', [`Viajas a ${d.name}. Te recibe ${d.host}.`, `Pasarás ${d.stay} días allí: sus portales son más duros, pero el botín es mejor.`], 'epic');
+    this.contractProgress('viaje', 1);
+    if (this.rng.chance(0.7)) this.startEvent(`tr_${d.id}`);
+  }
+
+  endTravel(early: boolean): void {
+    const tr = this.run.travel;
+    if (!tr) return;
+    const d = DEST_BY_ID[tr.dest];
+    this.run.travel = null;
+    this.say('VUELTA A CASA', [early ? `Vuelves antes de tiempo de ${d.name}.` : `Tu estancia en ${d.name} ha terminado. Vuelves a Corea.`]);
+  }
+
+  travelOptions(): DayOption[] {
+    const tr = this.run.travel!;
+    const d = DEST_BY_ID[tr.dest];
+    const opts: DayOption[] = [
+      { id: 'home', action: 'home', label: 'Descansar en el hotel', desc: 'Recuperas vida y maná.', cost: 1 },
+    ];
+    const t = this.rng.pick(TRAININGS);
+    opts.push({ id: `train_${t.id}`, action: 'train', label: `${t.label} (${d.name})`, desc: t.desc, cost: 1, payload: { train: t.id } });
+    this.applyImpetus(opts);
+    const ri = this.portalBaseRank();
+    for (let i = 0; i < 2; i++) {
+      const rank = rankAt(ri + (i === 1 ? 1 : 0));
+      const theme = this.pickTheme(rank, d.id);
+      const th = THEME_BY_ID[theme];
+      const kind: DungeonKind = this.rng.chance(0.2) ? 'rojo' : this.rng.chance(0.2) ? 'larga' : 'normal';
+      opts.push({
+        id: `portal_${i}`, action: 'portal',
+        label: `${th.icon} ${th.name} · ${PORTAL_INFO[kind].name.toLowerCase()} · rango ${rank}`,
+        desc: `${AFFINITIES[th.element].icon} ${AFFINITIES[th.element].name}. ${this.elementAdvice(th.element)} Portal local: más duro, mejor botín.`,
+        cost: 1, payload: { rank, kind, element: th.element, theme, local: d.id },
+      });
+    }
+    const evs = this.availableEvents('city').filter((e) => e.id.startsWith(`tr_${d.id}`) || e.id.startsWith('tr_any'));
+    for (const ev of this.pickEvents(evs, 1)) {
+      opts.push({ id: `ev_${ev.id}`, action: 'event', label: ev.option ?? ev.title, desc: ev.optionDesc ?? '', cost: ev.cost ?? 1, payload: { event: ev.id } });
+    }
+    opts.push({ id: 'return', action: 'return', label: 'Volver antes a Corea', desc: `Te quedan ${tr.daysLeft} días aquí.`, cost: 1 });
+    return opts;
+  }
+
+  // ===================================================================
+  // Encargos del gremio (con plazo)
+  // ===================================================================
+
+  /** Ofertas de encargos del día (no se guardan hasta aceptarse). */
+  contractOffers(): Contract[] {
+    const d = this.run.day;
     const ri = rankIndex(this.p.rank);
+    const rank = rankAt(ri);
+    const theme = this.pickTheme(rank);
+    const gold = (n: number) => Math.round(n * (1 + ri * 0.5));
+    const list: Contract[] = [
+      { id: this.uid('k'), kind: 'portal', text: `Cerrar 2 portales de rango ${rank} o superior en 5 días.`, goal: 2, progress: 0, deadline: d + 5, param: rank, reward: { gold: gold(180), rep: 10, item: 'raro' } },
+      { id: this.uid('k'), kind: 'cazar', text: `Abatir ${12 + ri * 2} monstruos en 4 días.`, goal: 12 + ri * 2, progress: 0, deadline: d + 4, reward: { gold: gold(150), rep: 8 } },
+      { id: this.uid('k'), kind: 'tematico', text: `Limpiar un portal «${THEME_BY_ID[theme].name}» en 6 días.`, goal: 1, progress: 0, deadline: d + 6, param: theme, reward: { gold: gold(220), rep: 12, item: 'epico' } },
+      { id: this.uid('k'), kind: 'rojo', text: 'Sobrevivir a un portal rojo en 8 días.', goal: 1, progress: 0, deadline: d + 8, reward: { gold: gold(320), rep: 15, item: 'epico' } },
+      { id: this.uid('k'), kind: 'cazadores', text: 'Detener a 2 grupos de cazadores criminales en 7 días.', goal: 2, progress: 0, deadline: d + 7, reward: { gold: gold(260), rep: 14, item: 'raro' } },
+    ];
+    return this.rng.sample(list, 2);
+  }
+
+  acceptContract(c: Contract): boolean {
+    const list = (this.run.contracts ??= []);
+    if (list.length >= 2) return false;
+    list.push(c);
+    return true;
+  }
+
+  contractProgress(kind: string, n: number, param?: string): void {
+    for (const c of [...(this.run.contracts ?? [])]) {
+      if (c.kind !== kind) continue;
+      if (kind === 'portal' && c.param && param && rankIndex(param as Rank) < rankIndex(c.param as Rank)) continue;
+      if (kind === 'tematico' && c.param !== param) continue;
+      c.progress += n;
+      if (c.progress >= c.goal) {
+        this.run.contracts = this.run.contracts!.filter((x) => x !== c);
+        this.run.guildRep = (this.run.guildRep ?? 0) + c.reward.rep;
+        const lines = ['Encargo cumplido.', `+${this.gainGold(c.reward.gold)} de oro · +${c.reward.rep} de reputación con el gremio`];
+        if (c.reward.item) {
+          const it = makeEquipment(this.rng, this.uid('i'), this.p.level + 1, c.reward.item, { prefer: this.topInclination() });
+          this.addItem(it);
+          lines.push(`Recompensa: ${itemName(it)}`);
+        }
+        for (const co of this.run.companions) co.loyalty = Math.min(100, co.loyalty + 5);
+        this.say('GREMIO', lines, 'good');
+      }
+    }
+  }
+
+  /** Fallar un encargo: multa, reputación, lealtad y un golpe a tu ánimo (stats temporales). */
+  failContract(c: Contract): void {
+    const fine = Math.min(this.p.gold, Math.round(c.reward.gold * 0.5));
+    this.p.gold -= fine;
+    this.run.guildRep = (this.run.guildRep ?? 0) - Math.round(c.reward.rep * 1.5);
+    for (const co of this.run.companions) co.loyalty = Math.max(0, co.loyalty - 12);
+    const k = this.rng.pick(STAT_KEYS);
+    this.addTempMod(k, -2, 4, 'Deshonra');
+    this.say('ENCARGO FALLIDO', [`No has cumplido: «${c.text}»`, `Multa de ${fine} de oro, −${Math.round(c.reward.rep * 1.5)} de reputación y tus compañeros pierden confianza.`, `−2 ${k.toUpperCase()} durante 4 días.`], 'bad');
+  }
+
+  /** Rango de portal acorde a ti: tu rango, pero sin pasarte de lo que tu nivel aguanta. */
+  portalBaseRank(): number {
+    let byLevel = 0;
+    for (let i = 1; i < RANKS.length; i++) if (this.p.level >= RANK_EXAM_LEVEL[RANKS[i]] - 2) byLevel = i;
+    return Math.min(rankIndex(this.p.rank), byLevel);
+  }
+
+  private portalOption(i: number, safe = false): DayOption {
+    const ri = this.portalBaseRank();
     const offset = safe ? this.rng.weighted([{ value: -1, weight: 30 }, { value: 0, weight: 70 }]) : this.rng.weighted([
       { value: -1, weight: 22 }, { value: 0, weight: 55 }, { value: 1, weight: 19 }, { value: 2, weight: 4 },
     ]);
@@ -849,16 +1216,36 @@ export class Game {
       { value: 'normal', weight: 64 }, { value: 'larga', weight: 9 }, { value: 'rojo', weight: 7 },
       { value: 'doble', weight: 6 + (this.flag('sistema') ? 4 : 0) }, { value: 'inestable', weight: 7 }, { value: 'elemental', weight: 7 },
     ]);
-    const element = kind === 'elemental' ? this.rng.pick(AFFINITY_IDS) : undefined;
+    const theme = this.pickTheme(rank);
+    const element = kind === 'elemental' ? this.rng.pick(AFFINITY_IDS) : THEME_BY_ID[theme].element;
     const info = PORTAL_INFO[kind];
+    const th = THEME_BY_ID[theme];
     return {
       id: `portal_${i}`,
       action: 'portal',
-      label: `${info.name} · rango ${rank}${element ? ` (${AFFINITIES[element].name})` : ''}`,
-      desc: info.desc,
+      label: `${th.icon} ${th.name} · ${info.name.toLowerCase()} · rango ${rank}`,
+      desc: `${AFFINITIES[element].icon} ${AFFINITIES[element].name}. ${this.elementAdvice(element)} ${info.desc}`,
       cost: 1,
-      payload: { rank, kind, ...(element ? { element } : {}) },
+      payload: { rank, kind, element, theme },
     };
+  }
+
+  /** Temática de portal que encaja con el rango (en casa o en el destino del viaje). */
+  pickTheme(rank: Rank, local?: string): string {
+    const ri = rankIndex(rank);
+    const pool = THEMES.filter((t) => (local ? t.local === local || DEST_BY_ID[local]?.themes.includes(t.id) : !t.local) &&
+      rankIndex(t.minRank) <= ri && ri <= rankIndex(t.maxRank));
+    const any = THEMES.filter((t) => (local ? t.local === local || DEST_BY_ID[local]?.themes.includes(t.id) : !t.local));
+    return this.rng.pick(pool.length ? pool : any.length ? any : THEMES).id;
+  }
+
+  /** Cómo te va una afinidad enemiga según la tuya. */
+  elementAdvice(enemy: AffinityId): string {
+    const mine = this.p.affinities;
+    if (mine.some((a) => BEATS[a] === enemy)) return '✅ Tu afinidad les vence.';
+    if (BEATS[enemy] === this.p.primaryAffinity) return '⚠ Su afinidad vence a la tuya.';
+    if (mine.includes(enemy)) return '➖ Resisten tu afinidad.';
+    return '';
   }
 
   availableEvents(context: EventDef['context']): EventDef[] {
@@ -927,16 +1314,19 @@ export class Game {
       case 'home': return this.doHome();
       case 'train': return this.doTrain(String(opt.payload!.train ?? opt.payload!.stat), !!opt.payload!.impetu);
       case 'portal':
-        return this.enterDungeon(opt.payload!.rank as Rank, opt.payload!.kind as DungeonKind, opt.payload!.element as AffinityId | undefined);
+        return this.enterDungeon(opt.payload!.rank as Rank, opt.payload!.kind as DungeonKind, opt.payload!.element as AffinityId | undefined, opt.payload!.theme as string | undefined, opt.payload!.local as string | undefined);
+      case 'travel': return this.startTravel(String(opt.payload!.dest));
+      case 'return': return this.endTravel(true);
       case 'exam': return this.startExam();
       case 'guild': return this.startEvent('guild');
       case 'event': return this.startEvent(opt.payload!.event as string);
-      case 'final': return this.enterDungeon('S', 'final');
+      case 'final': return this.enterDungeon(rankAt(Math.max(rankIndex(this.p.rank), this.portalBaseRank() + 1)), 'final');
     }
   }
 
   private doHome(): void {
     this.fullHeal();
+    this.run.fatigue = 0;
     for (const c of this.run.companions) {
       c.hp = c.maxHp;
       c.loyalty = Math.min(100, c.loyalty + 3);
@@ -1064,7 +1454,7 @@ export class Game {
   // Mazmorras
   // ===================================================================
 
-  enterDungeon(rank: Rank, kind: DungeonKind, element?: AffinityId): void {
+  enterDungeon(rank: Rank, kind: DungeonKind, element?: AffinityId, theme?: string, local?: string): void {
     const rooms: Record<DungeonKind, [number, number]> = {
       normal: [5, 7], larga: [9, 12], rojo: [6, 8], doble: [5, 6], inestable: [7, 8], elemental: [5, 6], final: [4, 4],
     };
@@ -1079,24 +1469,46 @@ export class Game {
       closesAt: kind === 'inestable' ? this.rng.int(3, 5) : undefined,
       bossDefeated: false,
       gains: { exp: 0, gold: 0, items: 0 },
+      theme: kind === 'final' ? undefined : theme ?? this.pickTheme(rank),
+      local,
     };
     this.run.phase = 'dungeon';
+    this.run.portalAllies = [];
+    this.refillAhead();
     this.run.dungeon.choices = this.roomChoices();
     const info = PORTAL_INFO[kind];
     const lines = [info.enter.replace('{rank}', rank)];
     if (kind === 'inestable') lines.push('El portal se cerrará pronto. Quizá no llegues al jefe.');
     if (kind === 'rojo') lines.push('No podrás salir hasta derrotar al jefe.');
     if (kind === 'larga' || kind === 'rojo' || kind === 'doble') lines.push('El tiempo se detiene dentro: todo contará como un solo día.');
+    const th = this.run.dungeon.theme ? THEME_BY_ID[this.run.dungeon.theme] : undefined;
+    if (th) lines.push(`${th.icon} ${th.name}: ${th.desc}`);
     this.say(kind === 'final' ? 'GRAN PORTAL' : 'PORTAL', lines, kind === 'rojo' || kind === 'final' ? 'bad' : 'system');
+  }
+
+  /** Mapa visible: guarda las dos tandas de salas siguientes. */
+  refillAhead(): void {
+    const dg = this.run.dungeon!;
+    dg.ahead = [this.rollRooms(dg.room + 1), this.rollRooms(dg.room + 2)];
   }
 
   roomChoices(): RoomType[] {
     const dg = this.run.dungeon!;
-    if (dg.room >= dg.totalRooms - 1) return ['jefe'];
+    if (!dg.ahead?.length) return this.rollRooms(dg.room);
+    const next = dg.ahead.shift()!;
+    dg.ahead.push(this.rollRooms(dg.room + 2));
+    return dg.room >= dg.totalRooms - 1 ? ['jefe'] : next.filter((t) => t !== 'jefe').length ? next.filter((t) => t !== 'jefe') : this.rollRooms(dg.room);
+  }
+
+  /** Salas que ofrece la posición `room` (0 = la primera). */
+  rollRooms(room: number): RoomType[] {
+    const dg = this.run.dungeon!;
+    if (room >= dg.totalRooms - 1) return ['jefe'];
+    if (room >= dg.totalRooms) return [];
     const n = this.rng.chance(0.35) ? 3 : 2;
     const pool: { value: RoomType; weight: number }[] = [
       { value: 'combate', weight: 40 },
-      { value: 'elite', weight: dg.room > 0 ? 10 : 0 },
+      { value: 'elite', weight: room > 0 ? 12 : 0 },
       { value: 'cofre', weight: 13 },
       { value: 'evento', weight: 18 },
       { value: 'trampa', weight: 8 },
@@ -1118,16 +1530,33 @@ export class Game {
     return this.countItem('llave') > 0 || totalStats(this.p).per >= 18 + rankIndex(dg.rank) * 6;
   }
 
-  /** Nivel de un enemigo: depende de tu nivel y de la diferencia de rango del portal. */
+  /**
+   * Nivel de un enemigo: lo decide el RANGO DEL PORTAL y el día de la run (no tu nivel).
+   * Un cazador de rango C en un portal E lo tiene fácil; uno E en un portal C, no.
+   */
   enemyLevel(rank: Rank, bonus = 0): number {
-    const [, b] = RANK_LEVEL[rank];
-    const diff = rankIndex(rank) - rankIndex(this.p.rank);
-    const target = this.p.level + diff * 2 + this.rng.int(-1, 1) + bonus;
-    return Math.max(1, Math.min(b + 4, target));
+    const [lo, hi] = PORTAL_BANDS[rank];
+    const t = Math.min(1, (this.run.day - 1) / Math.max(1, this.run.maxDays - 1));
+    const th = this.run.threat ?? 0;
+    const threatLv = (th >= 1 ? 1 : 0) + (th >= 5 ? 1 : 0) + (th >= 9 ? 1 : 0);
+    const local = this.run.dungeon?.local ? DEST_BY_ID[this.run.dungeon.local]?.levelBonus ?? 0 : 0;
+    const lv = lo + (hi - lo) * t + this.rng.int(-1, 1) + bonus + threatLv + local;
+    return Math.max(1, Math.round(lv));
+  }
+
+  /** Nivel del jefe: nunca muy por debajo de ti (no se convierte en un trámite). */
+  bossLevel(rank: Rank): number {
+    return Math.max(this.enemyLevel(rank, 2), this.p.level - 2);
   }
 
   enemyGroup(rank: Rank, n: number, elite = false): EnemySpec[] {
-    return Array.from({ length: n }, () => ({ def: '', level: this.enemyLevel(rank, elite ? 1 : 0), rank, elite }));
+    const theme = this.run.dungeon?.theme;
+    const th = this.run.threat ?? 0;
+    return Array.from({ length: n }, () => {
+      const spec: EnemySpec = { def: '', level: this.enemyLevel(rank, elite ? 1 : 0), rank, elite, theme };
+      if (elite && th >= 2) spec.affixes = this.rng.sample(['blindado', 'veloz', 'vampirico', 'explosivo', 'regenerador', 'inmune', 'invocador', 'espinoso', 'furioso'], rankIndex(rank) >= 3 ? 3 : 2);
+      return spec;
+    });
   }
 
   enterRoom(type: RoomType): void {
@@ -1147,18 +1576,24 @@ export class Game {
         break;
       case 'jefe': {
         if (dg.kind === 'final') {
-          const lvl = Math.max(30, this.p.level + 2);
+          const lvl = Math.max(25 + (this.run.threat ?? 0) * 2, this.p.level + 3);
           startCombat(this, [{ def: 'gran_portal', level: lvl, rank: 'S', boss: true }, { def: '', level: lvl - 4, rank: 'A', elite: true }], { type: 'final' }, false);
+          const c = this.run.combat;
+          if (c && this.flag('jinwoo_2')) {
+            const boss = c.enemies[0];
+            boss.hp = Math.round(boss.maxHp * 0.7);
+            c.log.push('🌑 Tu sombra se mueve sola. Sung Jin-Woo sale de ella y parte el portal en dos: el jefe pierde un 30 % de vida.');
+          }
         } else {
           const extra = rankIndex(rank) >= 3 && this.rng.chance(0.5) ? this.enemyGroup(rank, 1) : [];
-          startCombat(this, [{ def: '', level: this.enemyLevel(rank, 1), rank, boss: true }, ...extra], { type: 'dungeon', boss: true }, false);
+          startCombat(this, [{ def: '', level: this.bossLevel(rank), rank, boss: true, theme: dg.theme }, ...extra], { type: 'dungeon', boss: true }, false);
         }
         break;
       }
       case 'cofre': {
         if (this.rng.chance(0.13)) {
           this.say('¡MÍMICO!', ['El cofre tenía dientes.'], 'bad');
-          startCombat(this, [{ def: '', level: this.enemyLevel(rank, 1), rank, elite: true, mimic: true }], { type: 'dungeon', boss: false }, true);
+          startCombat(this, [{ def: 'slime', level: this.enemyLevel(rank, 1), rank, elite: true, mimic: true }], { type: 'dungeon', boss: false }, true);
         } else {
           this.giveLoot(rank, this.rng.int(1, 2), 0.2, 'COFRE');
         }
@@ -1183,7 +1618,7 @@ export class Game {
         break;
       }
       case 'descanso':
-        this.heal(0.35, 0.5);
+        this.heal((this.run.threat ?? 0) >= 4 ? 0.22 : 0.35, 0.5);
         for (const c of this.run.companions) c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * 0.35));
         this.say('ZONA SEGURA', ['Encuentras un rincón tranquilo. Recuperas fuerzas.'], 'good');
         break;
@@ -1213,6 +1648,13 @@ export class Game {
       this.exitDungeon(true);
       return;
     }
+    if (dg.kind === 'rojo' && !dg.extended && dg.room === dg.totalRooms - 2 && this.rng.chance(0.55)) {
+      dg.extended = 3;
+      dg.totalRooms += 3;
+      this.refillAhead();
+      this.startEvent('d_rojo_historia');
+      return;
+    }
     if (dg.closesAt && dg.room >= dg.closesAt) {
       this.exitDungeon(false, 'El portal inestable empieza a colapsar. Sales justo a tiempo, sin llegar al jefe.');
       return;
@@ -1234,6 +1676,9 @@ export class Game {
       lines.push(`Portal de rango ${dg.rank} superado.`);
       this.run.counters.portals++;
       this.questProgress('portal', 1);
+      this.contractProgress('portal', 1, dg.rank);
+      if (dg.theme) this.contractProgress('tematico', 1, dg.theme);
+      if (dg.kind === 'rojo') this.contractProgress('rojo', 1);
       if (dg.kind === 'elemental' && dg.element) {
         this.addMastery(dg.element, 12);
         if (!this.p.affinities.includes(dg.element) && this.rng.chance(0.35)) this.addAffinity(dg.element);
@@ -1243,6 +1688,11 @@ export class Game {
     this.say('SALIDA DEL PORTAL', lines, cleared ? 'good' : 'system');
     this.run.dungeon = null;
     this.run.phase = 'day';
+    this.run.portalAllies = [];
+    // Los compañeros de un solo portal se despiden al salir
+    for (const c of [...this.run.companions]) {
+      if (c.daysLeft === 0) this.run.companions = this.run.companions.filter((x) => x !== c);
+    }
     // Los compañeros con poca lealtad pueden irse al salir
     for (const c of [...this.run.companions]) {
       if (c.loyalty < 15 && this.rng.chance(0.5)) {
@@ -1488,6 +1938,8 @@ export class Game {
       if (ri >= 3) ids.push('elixir');
       if (ri >= 2 && this.rng.chance(0.3)) ids.push('pergamino_fuego');
       const stock: Item[] = ids.map((id) => makeConsumable(this.uid('s'), id, 1));
+      stock.push(makeMaterial(this.uid('s'), 'esencia_e', 1));
+      if (ri >= 2) stock.push(makeMaterial(this.uid('s'), 'esencia_c', 1));
       for (let i = 0; i < 2; i++) {
         stock.push(makeEquipment(this.rng, this.uid('s'), this.p.level, this.rng.chance(0.25) ? 'raro' : 'comun', { prefer: this.topInclination() }));
       }
@@ -1497,9 +1949,10 @@ export class Game {
   }
 
   priceOf(it: Item): number {
-    if (it.kind === 'consumible') return CONSUMABLES[it.id].price;
-    if (it.kind === 'equipo') return Math.round(it.value * 2.2);
-    return itemValue(it) * 2;
+    const m = (1.3 + rankIndex(this.p.rank) * 0.08) * ((this.run.threat ?? 0) >= 7 ? 1.25 : 1);
+    if (it.kind === 'consumible') return Math.round(CONSUMABLES[it.id].price * m);
+    if (it.kind === 'equipo') return Math.round(it.value * 2.6 * m);
+    return Math.round(itemValue(it) * 2 * m);
   }
 
   buy(it: Item): string {
@@ -1510,6 +1963,8 @@ export class Game {
     if (it.kind === 'equipo') {
       this.run.shopStock = this.run.shopStock?.filter((s) => s !== it);
       this.addItem(it);
+    } else if (it.kind === 'material') {
+      this.addItem(makeMaterial(this.uid('i'), it.id, 1));
     } else {
       this.addItem({ ...it, uid: this.uid('i') });
     }
@@ -1527,6 +1982,16 @@ export class Game {
       this.removeItem(uid);
     }
     this.p.gold += v;
+    // Desguace: el equipo vendido deja un material de mejora de su nivel.
+    if (it.kind === 'equipo') {
+      const ri = RARITIES.indexOf(it.rarity);
+      const lvl = Math.max(1, Math.round(it.value / 12));
+      const mat = lvl >= 26 || ri >= 4 ? 'esencia_a' : lvl >= 12 || ri >= 2 ? 'esencia_c' : 'esencia_e';
+      const n = 1 + (ri >= 3 ? 1 : 0) + (it.plus >= 3 ? 1 : 0);
+      this.addItem(makeMaterial(this.uid('i'), mat, n), true);
+      if (ri >= 5 || it.plus >= 7) this.addItem(makeMaterial(this.uid('i'), 'nucleo', 1), true);
+      return `Vendes ${itemName(it)} por ${v} de oro y lo desguazas: +${n} ${mat.replace('_', ' ').replace('esencia', 'esencia')}.`;
+    }
     return `Vendes ${itemName(it)} por ${v} de oro.`;
   }
 
@@ -1644,6 +2109,17 @@ export class Game {
       result,
     });
     m.history = m.history.slice(0, 30);
+    // Eco: tu personaje puede aparecer en runs futuras.
+    m.echoes = [{ name: this.p.name, classId: this.p.classId, affinity: this.p.primaryAffinity, level: this.p.level, rank: this.p.rank, result }, ...(m.echoes ?? [])].slice(0, 8);
+    if (result === 'win' && (r.threat ?? 0) >= (m.threatMax ?? 0) && (m.threatMax ?? 0) < THREATS.length - 1) {
+      m.threatMax = (r.threat ?? 0) + 1;
+      this.say('AMENAZA', [`Has vencido en ${THREATS[r.threat ?? 0].name}.`, `Se desbloquea ${THREATS[m.threatMax].name}: ${THREATS[m.threatMax].desc}`], 'epic');
+    }
+    if (r.daily) {
+      const prev = m.daily;
+      const better = !prev || prev.date !== r.daily || (result === 'win' && prev.result !== 'win') || (result === prev.result && r.day > prev.day);
+      if (better) m.daily = { date: r.daily, result, day: r.day, level: this.p.level };
+    }
     const unlockedNow = !m.towerUnlocked && m.runsFinished >= TOWER_UNLOCK_RUNS;
     if (unlockedNow) m.towerUnlocked = true;
     r.dungeon = null;

@@ -6,6 +6,8 @@ import { SKILLS } from '../../data/skills';
 import { CLASSES } from '../../data/classes';
 import { AFFINITIES, awakeningFor } from '../../data/affinities';
 import { SYNERGY_BY_ID } from '../../data/synergies';
+import { FUSION_BY_ID } from '../../data/fusions';
+import { masteryPath } from '../../data/mastery';
 import { CHARACTERS } from '../../data/characters';
 import type { Game } from '../../core/game';
 import type { Scene } from '../../core/types';
@@ -79,7 +81,7 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
         return h(
           'main',
           { class: 'screen' },
-          systemWindow({ title: 'HABILIDADES LLENAS', lines: [`Para aprender ${sk.name} debes olvidar otra habilidad.`], typeSpeed: 0 }),
+          systemWindow({ title: 'HABILIDADES LLENAS', lines: [`Para aprender ${sk.name} debes olvidar otra habilidad (máximo 6, sin contar el ataque básico).`, 'Consejo: fusionar dos ataques compatibles libera un hueco.'], typeSpeed: 0 }),
           h('div', { class: 'list' },
             ...replaceable.map((id) => btn(`Olvidar ${SKILLS[id].name}`, () => {
               const learn = pendingSkill!;
@@ -98,8 +100,8 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
         'main',
         { class: 'screen' },
         systemWindow({
-          title: `NIVEL ${scene.level}`,
-          lines: opts.length ? ['Elige una habilidad nueva.'] : ['No hay habilidades nuevas disponibles.'],
+          title: scene.title ?? `NIVEL ${scene.level}`,
+          lines: scene.grant ? ['Has obtenido una habilidad nueva, pero tus 6 huecos están ocupados.', 'Elige qué olvidar o renuncia a ella.'] : opts.length ? ['Elige una habilidad nueva.'] : ['No hay habilidades nuevas disponibles.'],
           typeSpeed: 0,
           actions: [
             ...opts.map((id) => {
@@ -121,7 +123,7 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
                 },
               };
             }),
-            { label: opts.length ? 'Saltar' : 'Continuar', variant: 'ghost' as const, onSelect: next },
+            { label: scene.grant ? 'Renunciar a ella' : opts.length ? 'Saltar' : 'Continuar', variant: 'ghost' as const, onSelect: next },
           ],
         }),
       );
@@ -197,6 +199,46 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
           ],
           typeSpeed: speed,
           actions: [{ label: 'Aceptar el poder', onSelect: next }],
+        }),
+      );
+    }
+
+    case 'branch': {
+      const sk = SKILLS[scene.skill];
+      const path = masteryPath(scene.skill);
+      sfx.epic();
+      const pick = (b: number) => app.act((gg) => { gg.popScene(); gg.chooseBranch(scene.skill, b); });
+      return h(
+        'main',
+        { class: 'screen' },
+        systemWindow({
+          title: 'MAESTRÍA 2',
+          lines: [`${sk?.name ?? scene.skill} ha alcanzado la maestría 2.`, 'Elige cómo quieres que mejore. No se puede cambiar.', `Nivel 1: ${path.l1.text}`, `Nivel 3: ${path.l3.text}`],
+          typeSpeed: 0,
+          actions: [
+            { label: `A · ${path.a.text}`, onSelect: () => pick(0) },
+            { label: `B · ${path.b.text}`, onSelect: () => pick(1) },
+          ],
+        }),
+      );
+    }
+
+    case 'fusion': {
+      const f = FUSION_BY_ID[scene.recipe];
+      const res = SKILLS[f.result];
+      sfx.epic();
+      haptic('medium');
+      return h(
+        'main',
+        { class: 'screen' },
+        systemWindow({
+          title: 'FUSIÓN DE ATAQUES',
+          lines: [`${SKILLS[f.a].name} + ${SKILLS[f.b].name} pueden fundirse en «${res.name}».`, res.desc, `◆ ${res.cost} maná${res.cooldown ? ` · recarga ${res.cooldown}` : ''}`, 'Al fusionar, los dos ataques desaparecen y liberas un hueco. La maestría empieza de cero.'],
+          typeSpeed: 0,
+          actions: [
+            { label: 'Fusionar', onSelect: () => app.act((gg) => { gg.popScene(); gg.fuseSkills(scene.recipe); }) },
+            { label: 'Ahora no', variant: 'ghost' as const, onSelect: () => app.act((gg) => { gg.popScene(); gg.refuseFusion(scene.recipe); }) },
+          ],
         }),
       );
     }

@@ -5,6 +5,9 @@ import { CLASSES } from '../../data/classes';
 import { CHARACTERS } from '../../data/characters';
 import { ENEMIES, BOSSES } from '../../data/enemies';
 import { AFFINITIES } from '../../data/affinities';
+import { FUSIONS } from '../../data/fusions';
+import { SKILLS } from '../../data/skills';
+import { BEATS, ELEMENTS } from '../../data/elements';
 import type { App } from '../app';
 import { toast } from '../system-window';
 import { exportCode } from '../../core/save';
@@ -36,8 +39,23 @@ export function codexScreen(app: App): HTMLElement {
     const known = c.enemies.includes(e.id);
     return h('span', { class: `chip${known ? '' : ' locked'}` }, known ? `${e.icon} ${e.name}` : '???');
   });
+  const recipes = FUSIONS.map((f) => {
+    const known = app.meta.recipes.includes(f.id);
+    return h('div', { class: `codex-row${known ? '' : ' locked'}` },
+      h('span', { class: 'item-name' }, known ? `🧪 ${SKILLS[f.result].name}` : '🧪 ???'),
+      h('span', { class: 'item-desc' }, known ? `${SKILLS[f.a].name} + ${SKILLS[f.b].name}. ${SKILLS[f.result].desc}` : `Pista: ${f.hint}`));
+  });
+  const cycle = h('div', { class: 'codex-row' },
+    h('span', { class: 'item-name' }, 'Tabla elemental'),
+    h('span', { class: 'item-desc' }, ELEMENTS.map((a) => `${AFFINITIES[a].icon} vence a ${AFFINITIES[BEATS[a]].icon}`).join(' · ') + '. Golpear la debilidad: ×1,5 y rompe la guardia. Mismo elemento: ×0,6.'));
+  const weak = Object.entries(app.meta.weak ?? {}).filter(([, v]) => v.length).map(([id, v]) => {
+    const e = [...ENEMIES, ...BOSSES].find((x) => x.id === id);
+    return h('span', { class: 'chip' }, `${e?.icon ?? '?'} ${e?.name ?? id}: ${v.map((a) => AFFINITIES[a].icon).join(' ')}`);
+  });
   return h('main', { class: 'screen screen-top' },
     h('div', { class: 'overlay-head' }, h('h1', {}, '📖 Códice'), btn('✕', () => close(app), { variant: 'ghost' })),
+    panel('Elementos', cycle, weak.length ? h('div', { class: 'chip-row' }, ...weak) : h('p', { class: 'note' }, 'Golpea la debilidad de un enemigo para apuntarla aquí.')),
+    panel(`Fusiones de ataques (${app.meta.recipes.length}/${FUSIONS.length})`, ...recipes),
     panel(`Sinergias (${c.synergies.length}/${SYNERGIES.length})`, ...syn),
     panel('Clases', ...classes),
     panel(`Personajes (${c.characters.length}/${Object.keys(CHARACTERS).length})`, chars),

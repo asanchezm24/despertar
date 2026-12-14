@@ -5,10 +5,25 @@ import type { App } from '../app';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
 import type { DayOption } from '../../core/types';
+import { THREATS } from '../../core/game';
+import { DEST_BY_ID } from '../../data/travel';
 
 const ACTION_ICON: Record<string, string> = {
-  home: '🏠', train: '🏋️', portal: '🌀', guild: '🏛️', exam: '⚖️', event: '❗', final: '☠️',
+  home: '🏠', train: '🏋️', portal: '🌀', guild: '🏛️', exam: '⚖️', event: '❗', final: '☠️', travel: '✈️', return: '🛬',
 };
+
+/** Estado de la run que hay que tener a la vista: viaje, encargos, cacería, fatiga. */
+function statusStrip(g: Game): HTMLElement | null {
+  const r = g.run;
+  const chips: HTMLElement[] = [];
+  if (r.travel) chips.push(h('div', { class: 'chip' }, `✈️ De viaje: ${DEST_BY_ID[r.travel.dest]?.name ?? r.travel.dest} · quedan ${r.travel.daysLeft} días`));
+  for (const c of r.contracts ?? []) chips.push(h('div', { class: `chip${c.deadline - r.day <= 1 ? ' bad' : ''}` }, `📜 ${c.text} · ${c.progress}/${c.goal} · hasta el día ${c.deadline}`));
+  if (r.hunt && r.hunt.stage < 3 && (r.hunt.stage > 0 || r.hunt.wins > 0)) chips.push(h('div', { class: 'chip bad' }, `🎯 Te caza el ejército de ${r.hunt.lord}${r.hunt.stage === 2 ? ' · su elegido viene a por ti' : r.hunt.stage === 1 ? ' · ahora envían a sus súbditos' : ''}`));
+  if ((r.fatigue ?? 0) >= 5) chips.push(h('div', { class: 'chip bad' }, `😮‍💨 Fatiga: ${r.fatigue} días sin descansar`));
+  if ((r.threat ?? 0) > 0) chips.push(h('div', { class: 'chip' }, `☠ ${THREATS[r.threat ?? 0].name}`));
+  if (r.daily) chips.push(h('div', { class: 'chip' }, `📅 Desafío diario ${r.daily}`));
+  return chips.length ? h('div', { class: 'status-strip' }, ...chips) : null;
+}
 
 function costBadge(cost: number): HTMLElement {
   const text = cost === 0 ? '0 días' : cost === 1 ? '1 día' : `${cost} días`;
@@ -73,6 +88,7 @@ export function hubScreen(app: App, g: Game): HTMLElement {
     { class: 'screen screen-top' },
     hud(g),
     questBox,
+    statusStrip(g),
     h('h2', { class: 'section-title' }, final ? '☠ EL GRAN PORTAL' : `OPCIONES DEL DÍA ${r.day}`),
     (g.refreshImpetus(), h('div', { class: 'option-list' }, ...r.dayOptions.map((o) => optionCard(app, o)))),
     r.dayOptions.length === 0

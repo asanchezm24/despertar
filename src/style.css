@@ -931,3 +931,22 @@ button, a, input, select { touch-action: manipulation; }
 .skill-info-line + .skill-info-line { margin-top: 2px; }
 .perk-list li.locked { opacity: 0.45; }
 .aff-passive { color: var(--gold); font-size: 0.72rem; }
+
+/* ===== v4: afinidades, guardia, afijos, impulso ===== */
+.skill-btn.aff { border-color: var(--aff); background: linear-gradient(160deg, color-mix(in srgb, var(--aff) 22%, transparent), rgba(10, 16, 32, 0.75)); }
+.skill-btn.aff .skill-name { color: color-mix(in srgb, var(--aff) 55%, #fff); }
+.skill-btn.fusion { box-shadow: 0 0 0 1px #ffd76a inset; }
+.el-badge { display: inline-block; margin-right: 4px; padding: 0 3px; border-radius: 6px; border: 1px solid var(--aff); background: color-mix(in srgb, var(--aff) 20%, transparent); font-size: 0.8rem; }
+.affixes { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; font-size: 0.68rem; color: #ffb36b; }
+.guard { font-size: 0.68rem; letter-spacing: 1px; color: #9fd3ff; }
+.guard.broken { color: #ff5a6a; font-weight: 800; letter-spacing: 0; animation: v4pulse 0.8s infinite alternate; }
+.weak-line { font-size: 0.7rem; color: #9effa8; }
+.fast { font-size: 0.68rem; color: #ffe14d; }
+.intent.charge { color: #ff5a6a; font-weight: 800; }
+.tabs button.boost.active { background: #ffe14d; color: #111; }
+.map-ahead { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; font-size: 0.8rem; color: var(--text-dim); }
+.map-ahead .row-rooms { display: flex; gap: 6px; align-items: center; }
+.status-strip { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.status-strip .chip { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(12, 20, 40, 0.6); font-size: 0.82rem; }
+.status-strip .chip.bad { border-color: #ff5a6a; }
+@keyframes v4pulse { from { opacity: 0.6; } to { opacity: 1; } }

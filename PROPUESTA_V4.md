@@ -199,3 +199,30 @@ Cada fase acaba con tests, simulación y despliegue.
 4. **Personajes por facción**: ¿quién va con los Monarcas y quién con los Fragmentos? ¿O lo decido yo?
 5. **Viajes**: ¿qué destinos quieres y cuántos días deberían durar (2–5)?
 6. Extras de §9: ¿cuáles te gustan?
+
+---
+
+## Respuestas del usuario (14/12/2026)
+
+1. Todo a la vez.
+2. Depende del ataque: unos se fusionan, otros evolucionan por uso, otros nada; algunas fusiones piden la versión evolucionada.
+3. La clase oculta (Sombras / Nigromante) es un **sacrificio**: pierdes el despertar (p. ej. Monarca del Rayo) y ganas la bendición de la clase.
+4. Facciones y personajes los decido yo, siempre basados en el lore (manhwa, novela, Ragnarok). Itarim y el polvo estelar como enemigos o como poder con coste creciente.
+5. Viajes a Europa, China, EE. UU., etc.; personajes inventados si hace falta. Los portales rojos se alargan con historia.
+6. Todos los extras.
+7. Extra: portales temáticos con enemigos que encajan y afinidades acordes, para poder evitar un portal que va contra ti.
+
+## Implementado (v4)
+
+- **Dificultad**: nivel de los enemigos por banda del rango del portal y avance de la run; portales a tu rango real (no por encima de tu nivel); bonus de daño aditivos con techo (+100 %); máximo 2 pociones por combate; furia desde el turno 25. Bot: ~31 % de victorias (antes 47 %).
+- **Afinidades**: ciclo agua > fuego > hielo > viento > tierra > rayo > agua y luz ⇄ sombra (×1,5 / ×0,6). Identidad de cada afinidad (velocidad, daño, vida). Las debilidades descubiertas se apuntan en el Códice.
+- **Guardia y ruptura**: golpear la debilidad o con crítico rompe la guardia (el enemigo pierde el turno y recibe ×1,5). **Impulso** (máx. 3) para potenciar un ataque. Orden de turnos por velocidad.
+- **Portales temáticos** (13 + 5 locales de viaje) con enemigos y jefes propios y aviso si van contra tu afinidad. Mapa de 2 salas por delante.
+- **Jefes con kit**: invocaciones por vida, escoltas, reflejo, absorción, definitiva cargada (se ve venir: defiende). **Afijos de élite** (9). **Cazadores enemigos** con clase y afinidad.
+- **Maestría por ataque** con caminos propios y elección de rama A/B en la maestría 2. **21 fusiones** con recetas que se guardan entre runs. 6 huecos de habilidad.
+- **Pasivas de clase** a niveles 20 y 30 y nuevas sinergias clase + afinidad.
+- **Sacrificio** de la clase oculta. **Polvo estelar** (poder con coste que empeora) e **Itarim**.
+- **La Cacería** (hordas → súbdito → elegido del señor rival) y **el otro cazador** (némesis que puede acabar siendo tu rival, aliado o enemigo).
+- **Viajes** (EE. UU., China, Japón, Europa, Jeju) de varios días, con eventos propios y únicos. **Encargos con plazo** en el gremio (fallar penaliza oro, reputación, lealtad y stats).
+- **Objetos únicos** (10), encuentros en portales (supervivientes, traidores, gremio rival, cazadores sin escrúpulos), portales rojos con historia, cadenas de Jin-Woo y Cha Hae-In, llamada de la facción.
+- **Extras**: Grados de Amenaza, desafío diario, fatiga, ecos de runs anteriores, venta que da materiales.

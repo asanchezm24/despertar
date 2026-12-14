@@ -145,6 +145,53 @@ export const CLASSES: Record<string, ClassDef> = {
   },
 };
 
+// ===== Pasivas de nivel 20 y 30 =====
+export interface ClassTier { level: number; id: string; name: string; text: string }
+
+const TIERS: Record<BaseClassId, [ClassTier, ClassTier]> = {
+  guerrero: [
+    { level: 20, id: 'muralla', name: 'Muralla', text: 'Al defender provocas y tu escudo es un 50 % mayor.' },
+    { level: 30, id: 'inquebrantable', name: 'Inquebrantable', text: 'Una vez por combate, sobrevives a un golpe mortal con 1 de vida.' },
+  ],
+  asesino: [
+    { level: 20, id: 'filo_letal', name: 'Filo letal', text: 'Tus críticos hacen sangrar.' },
+    { level: 30, id: 'ejecutor', name: 'Ejecutor', text: 'Al matar a un enemigo vuelves al sigilo.' },
+  ],
+  mago: [
+    { level: 20, id: 'sobrecarga_arcana', name: 'Sobrecarga arcana', text: 'Tus críticos mágicos te devuelven 3 de maná.' },
+    { level: 30, id: 'archimago', name: 'Archimago', text: 'Tus hechizos quitan 1 guardia más.' },
+  ],
+  sanador: [
+    { level: 20, id: 'santuario', name: 'Santuario', text: 'Tus curaciones también dan escudo (20 % de lo curado).' },
+    { level: 30, id: 'milagro', name: 'Milagro', text: 'Una vez por combate, al bajar del 25 % de vida recuperas un 40 %.' },
+  ],
+  tirador: [
+    { level: 20, id: 'primer_disparo', name: 'Primer disparo', text: 'Tu primer ataque de cada combate es crítico.' },
+    { level: 30, id: 'balistica', name: 'Balística', text: 'Tus ataques a distancia ignoran un 30 % de la defensa.' },
+  ],
+  invocador: [
+    { level: 20, id: 'legion_mayor', name: 'Legión mayor', text: 'Tus invocaciones duran 2 turnos más.' },
+    { level: 30, id: 'pacto', name: 'Pacto', text: 'Cuando cae una invocación, recuperas un 8 % de vida y 4 de maná.' },
+  ],
+};
+
+/** Pasivas de nivel 20 y 30 de una clase (las híbridas heredan de sus dos clases). */
+export function classTiers(classId: string | null): ClassTier[] {
+  if (!classId) return [];
+  const c = CLASSES[classId];
+  if (!c) return [];
+  if (c.kind === 'base') return TIERS[classId as BaseClassId];
+  if (c.parents) return [TIERS[c.parents[0]][0], TIERS[c.parents[1]][1]];
+  if (classId === 'nigromante') return [TIERS.invocador[0], TIERS.invocador[1]];
+  if (classId === 'sombras') return [TIERS.asesino[0], TIERS.invocador[1]];
+  return [TIERS.guerrero[0], TIERS.mago[1]]; // avatar
+}
+
+/** ¿Tiene activa esta pasiva de nivel? */
+export function hasTier(classId: string | null, level: number, id: string): boolean {
+  return classTiers(classId).some((t) => t.id === id && level >= t.level);
+}
+
 export const BASE_CLASSES: BaseClassId[] = ['guerrero', 'asesino', 'mago', 'sanador', 'tirador', 'invocador'];
 
 /** Stat principal que exige cada clase base para desbloquearse en el cambio de clase. */

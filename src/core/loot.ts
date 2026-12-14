@@ -144,3 +144,37 @@ export function itemValue(it: Item): number {
   if (it.kind === 'consumible') return Math.round((CONSUMABLES[it.id]?.price ?? 10) * 0.4) * it.qty;
   return (MATERIALS[it.id]?.price ?? 5) * it.qty;
 }
+
+// ===== Objetos únicos (solo de eventos especiales) =====
+export interface UniqueDef {
+  id: string;
+  name: string;
+  slot: Equipment['slot'];
+  baseId: string;
+  rarity: Rarity;
+  bonus: Partial<Stats>;
+  extras: Equipment['extras'];
+  tag?: string;
+  effect?: string;
+  cursed?: boolean;
+  desc: string;
+}
+
+export const UNIQUES: Record<string, UniqueDef> = {
+  daga_baruka: { id: 'daga_baruka', name: 'Daga de Baruka', slot: 'arma', baseId: 'daga', rarity: 'legendario', bonus: { agi: 6, per: 3 }, extras: { crit: 12 }, tag: 'hielo', effect: 'congelado', desc: 'La daga del jefe de los elfos de las nieves.' },
+  orbe_avaricia: { id: 'orbe_avaricia', name: 'Orbe de la Avaricia', slot: 'accesorio', baseId: 'colgante', rarity: 'legendario', bonus: { int: 8 }, extras: { mana: 15 }, tag: 'fuego', desc: 'Dobla el poder de la magia… y la sed de más.' },
+  armadura_carmesi: { id: 'armadura_carmesi', name: 'Armadura carmesí', slot: 'armadura', baseId: 'placas', rarity: 'legendario', bonus: { vit: 7, fue: 4 }, extras: { vida: 12 }, desc: 'La armadura del caballero que guardaba el castillo.' },
+  colmillo_rey: { id: 'colmillo_rey', name: 'Colmillo del rey lobo', slot: 'accesorio', baseId: 'anillo', rarity: 'epico', bonus: { fue: 4, agi: 4 }, extras: { robo: 6 }, desc: 'Arrancado al Rey lobo de plata.' },
+  corona_estelar: { id: 'corona_estelar', name: 'Corona de polvo estelar', slot: 'accesorio', baseId: 'colgante', rarity: 'mitico', bonus: { fue: 8, int: 8, vit: -6 }, extras: { crit: 10 }, tag: 'luz', cursed: true, desc: 'Un regalo de Itarim. Brilla tanto que quema.' },
+  pluma_alba: { id: 'pluma_alba', name: 'Pluma del alba', slot: 'accesorio', baseId: 'colgante', rarity: 'legendario', bonus: { per: 6, int: 4 }, extras: { vida: 10, mana: 10 }, tag: 'luz', desc: 'Un fragmento de luz de un Gobernante.' },
+  espada_rival: { id: 'espada_rival', name: 'Hoja del rival', slot: 'arma', baseId: 'espada', rarity: 'mitico', bonus: { fue: 8, agi: 4 }, extras: { crit: 8 }, desc: 'El arma de quien te cazaba.' },
+  escudo_scavenger: { id: 'escudo_scavenger', name: 'Insignia del Scavenger', slot: 'accesorio', baseId: 'anillo', rarity: 'epico', bonus: { vit: 5, fue: 3 }, extras: { oro: 10 }, desc: 'Regalo del gremio de Thomas Andre.' },
+  sello_orden: { id: 'sello_orden', name: 'Sello de la Orden de París', slot: 'accesorio', baseId: 'anillo', rarity: 'epico', bonus: { int: 4, per: 4 }, extras: { exp: 8 }, tag: 'luz', desc: 'La orden que vigila las iglesias de París.' },
+  pergamino_liu: { id: 'pergamino_liu', name: 'Manual de la espada de Liu', slot: 'arma', baseId: 'espada', rarity: 'legendario', bonus: { fue: 5, agi: 5 }, extras: { crit: 8 }, tag: 'viento', effect: 'sangrado', desc: 'Una espada y las notas de un cazador nacional.' },
+};
+
+export function makeUnique(rng: Rng, uid: string, id: string, level: number): Equipment {
+  const u = UNIQUES[id];
+  const base = makeEquipment(rng, uid, Math.max(level, 8), u.rarity, { slot: u.slot, baseId: u.baseId });
+  return { ...base, name: u.name, bonus: { ...u.bonus }, extras: { ...u.extras }, tag: u.tag, effect: u.effect ?? (u.slot === 'arma' ? base.effect : undefined), cursed: u.cursed, unique: id, value: Math.round(base.value * 1.3) };
+}

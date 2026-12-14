@@ -65,6 +65,10 @@ export const EVOLUTIONS: Record<string, string> = {
   h_lanza: 'h_lanza_ev',
   l_rayo: 'l_rayo_ev',
   s_garra: 's_garra_ev',
+  a_punalada: 'a_punalada_ev',
+  t_disparo: 't_disparo_ev',
+  m_misil: 'm_misil_ev',
+  g_tajo: 'g_tajo_ev',
 };
 
 // ===== Dominio de afinidad =====

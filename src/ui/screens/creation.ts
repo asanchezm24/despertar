@@ -5,8 +5,9 @@ import { AFFINITY_PASSIVES } from '../../data/progression';
 import { systemWindow } from '../system-window';
 import { PORTRAIT_COUNT, playerPortrait, btn, panel } from '../components';
 import { AFFINITIES, AFFINITY_IDS } from '../../data/affinities';
+import { IDENTITY } from '../../data/elements';
 import { TEST_QUESTIONS, TEST_LENGTH, type TestAnswer, type TestQuestion } from '../../data/test-questions';
-import { Game, RELICS } from '../../core/game';
+import { THREATS, Game, RELICS } from '../../core/game';
 import { legacy } from '../../core/meta';
 import { Rng } from '../../core/rng';
 import { STAT_KEYS, type AffinityId } from '../../core/types';
@@ -25,6 +26,8 @@ interface Draft {
   relicOptions: string[];
   questions: TestQuestion[];
   answers: TestAnswer[];
+  threat: number;
+  daily: boolean;
   game?: Game;
 }
 
@@ -42,7 +45,15 @@ function newDraft(): Draft {
     relicOptions: rng.sample(Object.keys(RELICS), 3),
     questions: rng.sample(TEST_QUESTIONS, TEST_LENGTH).map((q) => ({ ...q, answers: rng.shuffle(q.answers) })),
     answers: [],
+    threat: 0,
+    daily: false,
   };
+}
+
+/** Fecha de hoy (AAAA-MM-DD) para el desafío diario. */
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function creationScreen(app: App): HTMLElement {
@@ -108,10 +119,21 @@ export function creationScreen(app: App): HTMLElement {
       }
       extra.push(panel('Legado: reliquia inicial', rl));
     }
+    if (app.meta.threatMax > 0) {
+      const tr = h('div', { class: 'chip-row' });
+      for (let i = 0; i <= app.meta.threatMax; i++) {
+        tr.append(h('button', { class: `chip${d.threat === i ? ' selected' : ''}`, title: THREATS[i].desc, onclick: () => { d.threat = i; rerender(); } }, i === 0 ? 'Normal' : `☠ ${i}`));
+      }
+      extra.push(panel('Grado de Amenaza', tr, h('p', { class: 'note' }, d.threat ? THREATS.slice(1, d.threat + 1).map((t) => t.desc).join(' ') : 'Sin modificadores. Gana una run para desbloquear la siguiente Amenaza.')));
+    }
+    const best = app.meta.daily && app.meta.daily.date === today() ? ` · tu mejor hoy: ${app.meta.daily.result === 'win' ? 'victoria' : `día ${app.meta.daily.day}`}` : '';
+    extra.push(panel('Desafío diario', h('div', { class: 'chip-row' },
+      h('button', { class: `chip${d.daily ? ' selected' : ''}`, onclick: () => { d.daily = !d.daily; rerender(); } }, d.daily ? `📅 Activado (${today()})` : '📅 Jugar el desafío de hoy')),
+      h('p', { class: 'note' }, `Misma semilla para todos hoy: mismos portales y eventos${best}.`)));
     return h(
       'main',
       { class: 'screen' },
-      systemWindow({ title: 'AFINIDAD', lines: ['Elige tu afinidad mágica.', 'Podrás despertar otras durante la run.'], typeSpeed: 0 }),
+      systemWindow({ title: 'AFINIDAD', lines: ['Elige tu afinidad mágica.', 'Podrás despertar otras durante la run.', ...(d.affinity ? [`${AFFINITIES[d.affinity].name}: fuerte en ${IDENTITY[d.affinity].strong}; débil en ${IDENTITY[d.affinity].weak}.`] : [])], typeSpeed: 0 }),
       grid,
       ...extra,
       h('div', { class: 'row' },
@@ -148,6 +170,8 @@ export function creationScreen(app: App): HTMLElement {
                 answers: d.answers,
                 secondAffinity: d.second ?? undefined,
                 relic: d.relic ?? undefined,
+                threat: d.threat,
+                daily: d.daily ? today() : undefined,
               });
               d.step = 'result';
               sfx.epic();
