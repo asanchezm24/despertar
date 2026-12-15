@@ -5,7 +5,8 @@ import type { App } from '../app';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
 import type { DayOption } from '../../core/types';
-import { THREATS } from '../../core/game';
+import { weeklyRule } from '../../data/weekly';
+import { TRAITS } from '../../data/stress';
 import { DEST_BY_ID } from '../../data/travel';
 
 const ACTION_ICON: Record<string, string> = {
@@ -20,7 +21,10 @@ function statusStrip(g: Game): HTMLElement | null {
   for (const c of r.contracts ?? []) chips.push(h('div', { class: `chip${c.deadline - r.day <= 1 ? ' bad' : ''}` }, `📜 ${c.text} · ${c.progress}/${c.goal} · hasta el día ${c.deadline}`));
   if (r.hunt && r.hunt.stage < 3 && (r.hunt.stage > 0 || r.hunt.wins > 0)) chips.push(h('div', { class: 'chip bad' }, `🎯 Te caza el ejército de ${r.hunt.lord}${r.hunt.stage === 2 ? ' · su elegido viene a por ti' : r.hunt.stage === 1 ? ' · ahora envían a sus súbditos' : ''}`));
   if ((r.fatigue ?? 0) >= 5) chips.push(h('div', { class: 'chip bad' }, `😮‍💨 Fatiga: ${r.fatigue} días sin descansar`));
-  if ((r.threat ?? 0) > 0) chips.push(h('div', { class: 'chip' }, `☠ ${THREATS[r.threat ?? 0].name}`));
+  if ((r.threat ?? 0) > 0) chips.push(h('div', { class: 'chip' }, `🔥 Pacto ${r.threat}`));
+  if (r.weekly) chips.push(h('div', { class: 'chip' }, `🗓 ${weeklyRule(r.weekly.week).name}`));
+  if ((r.stress ?? 0) >= 40) chips.push(h('div', { class: `chip${(r.stress ?? 0) >= 70 ? ' danger' : ''}` }, `😰 Estrés ${r.stress}`));
+  for (const t of g.p.traits ?? []) chips.push(h('div', { class: 'chip' }, `${TRAITS[t]?.good ? '🌟' : '💢'} ${TRAITS[t]?.name ?? t}`));
   if (r.daily) chips.push(h('div', { class: 'chip' }, `📅 Desafío diario ${r.daily}`));
   return chips.length ? h('div', { class: 'status-strip' }, ...chips) : null;
 }

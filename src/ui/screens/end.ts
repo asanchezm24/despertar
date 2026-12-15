@@ -7,6 +7,20 @@ import { SYNERGY_BY_ID } from '../../data/synergies';
 import { LEGACY_TABLE, TOWER_UNLOCK_RUNS } from '../../core/meta';
 import type { Game } from '../../core/game';
 import type { App } from '../app';
+import { ACH_BY_ID } from '../../data/achievements';
+import { BLESSING_BY_ID } from '../../data/blessings';
+import { pactLevel, PACT } from '../../data/pact';
+
+function dmgPanel(g: Game): HTMLElement | null {
+  const by = Object.entries(g.run.stats?.dmgBy ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  if (!by.length) return null;
+  const total = by.reduce((n, [, v]) => n + v, 0);
+  const max = by[0][1];
+  return panel('📊 Daño de la run', ...by.map(([k, v]) => h('div', { class: 'dmg-row' },
+    h('span', { class: 'dmg-name' }, k),
+    h('span', { class: 'dmg-bar' }, h('span', { style: `width:${Math.round((v / max) * 100)}%` })),
+    h('span', { class: 'dmg-val' }, `${v} · ${Math.round((v / total) * 100)} %`))));
+}
 
 export function endScreen(app: App, g: Game): HTMLElement {
   const r = g.run;
@@ -37,6 +51,13 @@ export function endScreen(app: App, g: Game): HTMLElement {
         h('li', {}, `Sinergias activadas: ${r.synergiesFound.map((s) => SYNERGY_BY_ID[s]?.name).join(', ') || 'ninguna'}`),
       ),
     ),
+    (r.achNew ?? []).length ? panel('🏆 Logros nuevos', ...(r.achNew ?? []).map((id) => ACH_BY_ID[id] ? h('p', {}, h('strong', {}, ACH_BY_ID[id].name), ` · ${ACH_BY_ID[id].desc} → insignia «${ACH_BY_ID[id].insignia}»`) : null)) : null,
+    dmgPanel(g),
+    (r.timeline ?? []).length ? panel('📜 Cronología', h('ul', { class: 'timeline' }, ...(r.timeline ?? []).map((t) => h('li', {}, h('span', { class: 'tl-day' }, `Día ${t.day}`), ` ${t.text}`)))) : null,
+    (p.blessings ?? []).some((b) => BLESSING_BY_ID[b]) || (r.pact ?? []).length ? panel('Bendiciones y pacto', h('ul', { class: 'summary' },
+      ...(p.blessings ?? []).filter((b) => BLESSING_BY_ID[b]).map((b) => h('li', {}, `✦ ${BLESSING_BY_ID[b].name}`)),
+      ...PACT.filter((pd) => pactLevel(r.pact, pd.id)).map((pd) => h('li', {}, `🔥 ${pd.name} ${pactLevel(r.pact, pd.id)}`)),
+      (r.threat ?? 0) ? h('li', {}, `Calor total: ${r.threat}`) : null)) : null,
     panel(
       'Progreso permanente',
       h('ul', { class: 'summary' },

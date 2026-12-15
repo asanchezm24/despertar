@@ -8,6 +8,10 @@ import { AFFINITIES, AFFINITY_IDS, MASTERY_THRESHOLD, awakeningFor } from '../da
 import { BASE_CLASSES, CLASSES, CLASS_REQ, HYBRIDS } from '../data/classes';
 import { CONSUMABLES, RARITY_INFO } from '../data/items';
 import { SKILLS, skillsInPool } from '../data/skills';
+import { weeklyRule } from '../data/weekly';
+import { ACHIEVEMENTS } from '../data/achievements';
+import { BAD_TRAITS, GOOD_TRAITS, TRAITS, TRAIT_DAYS } from '../data/stress';
+import { PACT_MAX_HEAT, pactFromThreat, pactHeat, pactLevel } from '../data/pact';
 import { EVOLUTIONS, TAG_EFFECT, WEAPON_EFFECTS, skillMasteryLevel } from '../data/progression';
 import type { TestAnswer } from '../data/test-questions';
 import { EVENTS, type EventChoice, type EventDef } from '../data/events';
@@ -32,7 +36,7 @@ import {
   RANKS, RARITIES, STAT_KEYS,
   type AffinityId, type BaseClassId, type Companion, type DayOption, type DungeonKind, type Equipment, type Faction,
   type Contract, type Item, type Meta, type Player, type Rank, type Rarity, type RoomType, type RunState, type Scene, type StatKey,
-  type Stats,
+  type Stats, type Stance,
 } from './types';
 import { startCombat, type EnemySpec } from './combat';
 import { THEMES, THEME_BY_ID } from '../data/themes';
@@ -57,8 +61,13 @@ export interface CreationInput {
   seed?: number;
   /** Grado de Amenaza (0 = normal). */
   threat?: number;
+  pact?: string[];
   /** Desafío diario: fecha AAAA-MM-DD (fija la semilla). */
   daily?: string;
+  /** Desafío semanal: id de semana («2026-S51»). */
+  weekly?: string;
+  /** Insignia de logro elegida (id del logro). */
+  insignia?: string;
 }
 
 /** Niveles de los enemigos por rango del portal: [al empezar la run, al final]. */
@@ -197,7 +206,8 @@ export class Game {
   static create(metaIn: Meta, input: CreationInput): Game {
     const meta: Meta = structuredClone(metaIn);
     const dailySeed = input.daily ? [...input.daily].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) : undefined;
-    const rng = new Rng(input.seed ?? dailySeed ?? Rng.newSeed());
+    const weeklySeed = input.weekly ? [...input.weekly].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 13) : undefined;
+    const rng = new Rng(input.seed ?? dailySeed ?? weeklySeed ?? Rng.newSeed());
     const lg = legacy(meta.legacyFloor);
 
     const stats: Stats = { fue: 6, agi: 6, int: 6, vit: 6, per: 6 };
@@ -278,7 +288,8 @@ export class Game {
       buffs: {},
       masteryRolled: [],
       megaChecks: 0,
-      threat: Math.max(0, Math.min(meta.threatMax ?? 0, input.threat ?? 0)),
+      threat: 0,
+      pact: input.pact ?? pactFromThreat(Math.max(0, Math.min(meta.threatMax ?? 0, input.threat ?? 0))),
       daily: input.daily,
       fatigue: 0,
       travel: null,
@@ -289,7 +300,25 @@ export class Game {
       uniques: [],
       portalAllies: [],
     };
-    if ((run.threat ?? 0) >= 10) run.maxDays = 30;
+    run.threat = pactHeat(run.pact);
+    if (pactLevel(run.pact, 'reloj')) run.maxDays = 30;
+    if (input.weekly) {
+      const rule = weeklyRule(input.weekly);
+      run.weekly = { week: input.weekly, rule: rule.id };
+      (player.blessings ??= []).push(`w_${rule.id}`);
+      if (rule.id === 'veloz') {
+        run.maxDays = Math.min(run.maxDays, 32);
+        for (const k of STAT_KEYS) player.stats[k] += 3;
+      }
+      if (rule.id === 'sombras') run.flags.sombras_1 = 1;
+    }
+    run.timeline = [{ day: 1, text: 'Despiertas como cazador de rango E.' }];
+    const ins = input.insignia && meta.achievements?.includes(input.insignia) ? input.insignia : undefined;
+    if (ins) (player.blessings ??= []).push(`i_${ins}`);
+    if (ins === 'victoria') for (const k of STAT_KEYS) player.stats[k] += 1;
+    if (ins === 'sombras') run.flags.sombras_1 = 1;
+    if (ins === 'rico') player.gold += 300;
+    run.stats = { dmgBy: {}, startedAt: Date.now() };
     const g = new Game(run, meta);
 
     // Equipo inicial
@@ -321,6 +350,14 @@ export class Game {
       ], 'epic');
     }
 
+    if (ins === 'oculta') g.setFlag(`${g.rng.pick(['llamas_blancas', 'frio_eterno', 'colmillos', 'plaga', 'fragmento', 'estelar', 'coloso'])}_1`);
+    if (ins === 'fusiones') {
+      const unknown = FUSIONS.filter((f) => !meta.recipes.includes(f.id));
+      if (unknown.length) meta.recipes.push(g.rng.pick(unknown).id);
+    }
+    if (ins === 'duo') for (const c of g.rng.sample(['cha-hae-in', 'choi-jong-in', 'baek-yoon-ho', 'yoo-jin-ho', 'go-gun-hee', 'liu-zhigang', 'thomas-andre', 'woo-jin-chul'], 3)) g.bond(c, 15);
+    if (ins === 'semanal') g.addItem(makeConsumable(g.uid('i'), 'pocion_m', 1), true);
+    if (ins === 'forja') g.addItem(makeMaterial(g.uid('i'), 'nucleo', 1), true);
     g.fullHeal();
 
     // Tirada de despertar al elegir afinidad
@@ -342,7 +379,7 @@ export class Game {
   /** Decide la historia de la run: si habrá Cacería (y de quién) y quién será tu némesis. */
   setupStory(): void {
     const r = this.run;
-    const huntChance = (r.threat ?? 0) >= 6 ? 1 : 0.55;
+    const huntChance = this.pact('caceria') ? 1 : 0.55;
     if (this.rng.chance(huntChance)) {
       // Te caza la facción contraria a la tuya (si no has despertado, una al azar).
       const by: Faction = this.p.awakening ? (this.p.awakening.faction === 'monarca' ? 'fragmento' : 'monarca') : this.rng.chance(0.5) ? 'monarca' : 'fragmento';
@@ -433,7 +470,7 @@ export class Game {
   }
 
   gainGold(n: number): number {
-    const bonus = 1 + extra(this.p, 'oro') / 100 + (this.run.buffs.oro_reliquia ? 0.1 : 0);
+    const bonus = (1 + extra(this.p, 'oro') / 100 + (this.run.buffs.oro_reliquia ? 0.1 : 0) + (this.p.blessings?.includes('i_calor') ? 0.1 : 0)) * (this.p.blessings?.includes('w_avaricia') ? 2 : 1);
     const v = Math.round(n * bonus);
     this.p.gold += v;
     this.questProgress('oro', v);
@@ -465,6 +502,8 @@ export class Game {
     const options = this.skillOptions(3);
     this.push({ type: 'levelup', level: p.level, options });
     for (const k of Object.keys(this.run.flags)) if (k.startsWith('fusion_no_')) delete this.run.flags[k];
+    // Los compañeros crecen contigo (sin pasarte).
+    for (const c of this.run.companions) if (c.level < p.level + 2 && c.daysLeft === null) this.levelCompanion(c);
     for (const t of classTiers(p.classId)) {
       if (t.level === p.level) this.say('PASIVA DE CLASE', [`Nivel ${p.level}: has desbloqueado «${t.name}».`, t.text], 'epic');
     }
@@ -555,8 +594,19 @@ export class Game {
   availableFusions(): string[] {
     const has = (id: string) => this.p.skills.includes(id);
     const lvl = (id: string) => skillMasteryLevel(this.p.skillUses?.[id] ?? 0);
-    return FUSIONS.filter((f) => has(f.a) && has(f.b) && !has(f.result) &&
-      (this.meta.recipes.includes(f.id) || (lvl(f.a) >= 1 && lvl(f.b) >= 1))).map((f) => f.id);
+    const out = FUSIONS.filter((f) => has(f.a) && has(f.b) && !has(f.result) &&
+      (this.meta.recipes.includes(f.id) || lvl(f.a) >= 1 || lvl(f.b) >= 1)).map((f) => f.id);
+    // «Arte»: dos ataques de la misma afinidad con maestría 3 siempre se pueden fundir.
+    for (const aff of AFFINITY_IDS) {
+      const res = `fu_arte_${aff}`;
+      if (has(res)) continue;
+      const pair = this.p.skills.filter((id) => SKILLS[id]?.affinity === aff && SKILLS[id].pool !== 'fusion' && SKILLS[id].pool !== 'awakening' && lvl(id) >= 3);
+      if (pair.length < 2) continue;
+      const id = `arte_${aff}`;
+      FUSION_BY_ID[id] = { id, a: pair[0], b: pair[1], result: res, hint: `Dos técnicas de ${aff} dominadas.` };
+      out.push(id);
+    }
+    return out;
   }
 
   /** Ofrece las fusiones disponibles que no se hayan rechazado desde la última subida de nivel. */
@@ -575,7 +625,7 @@ export class Game {
     this.p.skills = this.p.skills.filter((s) => s !== f.b);
     const uses = (this.p.skillUses ??= {});
     uses[f.result] = 0;
-    if (!this.meta.recipes.includes(f.id)) this.meta.recipes.push(f.id);
+    if (!this.meta.recipes.includes(f.id) && !f.id.startsWith('arte_')) this.meta.recipes.push(f.id);
     this.resonance(6);
     this.say('FUSIÓN DE ATAQUES', [`${SKILLS[f.a].name} + ${SKILLS[f.b].name} → «${SKILLS[f.result].name}».`, SKILLS[f.result].desc, 'Has liberado un hueco. La receta queda en el Códice.'], 'epic');
     return true;
@@ -630,17 +680,13 @@ export class Game {
         if (pairs.length) fusion = this.rng.pick(pairs).id;
       }
     }
-    this.push({ type: 'classChange', options, fusion });
     const lack = LACK_INFO[IDENTITY[this.p.primaryAffinity].lacks];
-    const good = options.filter((o) => lack.classes.includes(o)).map((o) => CLASSES[o].name);
-    this.say('CONSEJO DEL SISTEMA', [
-      `Tu afinidad ${AFFINITIES[this.p.primaryAffinity].name}: fuerte en ${IDENTITY[this.p.primaryAffinity].strong}; débil porque ${lack.text}.`,
-      good.length ? `Entre tus opciones, ${good.join(' y ')} cubre${good.length > 1 ? 'n' : ''} esa carencia.` : 'Ninguna de tus opciones cubre del todo esa carencia: elige con cuidado.',
-    ]);
+    this.push({ type: 'classChange', options, fusion, recommended: options.filter((o) => lack.classes.includes(o)), advice: `Tu afinidad ${AFFINITIES[this.p.primaryAffinity].name}: fuerte en ${IDENTITY[this.p.primaryAffinity].strong}; débil porque ${lack.text}.` });
   }
 
   setClass(id: string): void {
     const cls = CLASSES[id];
+    this.mark(`Clase: ${cls.name}`);
     // Clase oculta = sacrificio: pierdes el despertar (y sus ataques) a cambio de su bendición.
     if (cls.kind === 'oculta' && this.p.awakening) {
       const aw = awakeningFor(this.p.awakening.affinity, this.p.awakening.faction);
@@ -734,6 +780,7 @@ export class Game {
     const i = rankIndex(this.p.rank);
     if (i >= RANKS.length - 1) return;
     this.p.rank = rankAt(i + 1);
+    this.mark(`Asciendes a rango ${this.p.rank}`);
     const pts = RANK_STAT_BONUS[i + 1] - RANK_STAT_BONUS[i];
     const gained = distribute(growthWeights(this.p), pts, () => this.rng.next());
     this.addStats(gained);
@@ -780,6 +827,7 @@ export class Game {
   }
 
   meetCharacter(id: string): void {
+    this.bond(id, 15);
     if (!this.run.charactersMet.includes(id)) this.run.charactersMet.push(id);
     if (!this.meta.codex.characters.includes(id)) this.meta.codex.characters.push(id);
   }
@@ -940,6 +988,25 @@ export class Game {
         }
       }
       c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * 0.25));
+      if (c.characterId) this.bond(c.characterId, 3);
+      if (c.injured) {
+        c.injured--;
+        if (c.injured <= 0) {
+          c.injured = 0;
+          c.hp = Math.max(c.hp, Math.round(c.maxHp * 0.6));
+          this.say('GRUPO', [`${c.name} se ha recuperado de sus heridas y vuelve a luchar.`], 'good');
+        }
+      }
+    }
+    // Estrés: baja un poco cada día; los rasgos caducan.
+    this.run.stress = Math.max(0, (this.run.stress ?? 0) - 4);
+    if (this.p.traits?.length) {
+      for (const t of [...this.p.traits]) {
+        if (this.run.day >= Number(this.run.flags[`trait_${t}`] ?? 0)) {
+          this.p.traits = this.p.traits.filter((x) => x !== t);
+          this.say('ESTRÉS', [`${TRAITS[t]?.good ? 'Se desvanece' : 'Se te pasa'}: ${TRAITS[t]?.name ?? t}.`], 'system');
+        }
+      }
     }
     // Fatiga del sistema: muchos días seguidos sin descansar pasan factura.
     this.run.fatigue = (this.run.fatigue ?? 0) + 1;
@@ -995,18 +1062,19 @@ export class Game {
 
     // Examen de rango
     const next = rankIndex(this.p.rank) + 1;
-    if (next < RANKS.length && this.p.level >= RANK_EXAM_LEVEL[rankAt(next)]) {
-      opts.push({ id: 'exam', action: 'exam', label: `Examen de reevaluación (rango ${rankAt(next)})`, desc: 'La Asociación mide tu poder. Si ganas, subes de rango.', cost: 1 });
+    const failDay = this.flag('examFail');
+    if (next < RANKS.length && this.p.level >= RANK_EXAM_LEVEL[rankAt(next)] && (!failDay || r.day >= failDay + 3)) {
+      opts.push({ id: 'exam', action: 'exam', label: `Examen de reevaluación (rango ${rankAt(next)})`, desc: 'La Asociación mide tu poder. Si ganas, subes de rango. Si suspendes, no podrás repetir hasta dentro de 3 días.', cost: 0 });
     }
 
     // Gremio
-    if (this.rng.chance(0.5)) {
-      opts.push({ id: 'guild', action: 'guild', label: 'Visitar el gremio', desc: 'Reclutar compañeros o aceptar encargos con plazo.', cost: 1 });
+    if (this.rng.chance(0.7)) {
+      opts.push({ id: 'guild', action: 'guild', label: 'Visitar el gremio', desc: 'Reclutar compañeros o aceptar encargos. Solo gastas el día si haces un trabajo.', cost: 0 });
     }
 
     // Invitaciones de viaje (a partir del día 6, una a la vez)
     if (r.day >= 6 && r.day <= r.maxDays - 6 && this.rng.chance(0.3)) {
-      const ok = DESTINATIONS.filter((d) => rankIndex(this.p.rank) >= rankIndex(d.minRank) && !this.flag(`viaje_${d.id}`));
+      const ok = DESTINATIONS.filter((d) => d.id !== 'jeju' && rankIndex(this.p.rank) >= rankIndex(d.minRank) && !this.flag(`viaje_${d.id}`));
       if (ok.length) {
         const d = this.rng.pick(ok);
         opts.push({ id: `travel_${d.id}`, action: 'travel', label: `${d.icon} Viajar a ${d.name}`, desc: `${d.desc} Te recibe ${d.host}. ${d.stay + 1} días fuera.`, cost: 1, payload: { dest: d.id } });
@@ -1038,7 +1106,7 @@ export class Game {
     if (r.phase !== 'day' || r.combat || r.day >= r.maxDays) return;
     const h = r.hunt;
     if (h && h.stage < 3 && r.day >= 7 && r.day - h.last >= (h.stage === 0 ? 4 : 5) && !r.travel) {
-      const chance = (r.threat ?? 0) >= 6 ? 0.6 : 0.35;
+      const chance = this.pact('caceria') ? 0.6 : 0.35;
       if (h.stage === 2 ? r.day >= 24 : this.rng.chance(chance)) {
         h.last = r.day;
         this.startEvent(h.stage === 0 ? 'hunt_horda' : h.stage === 1 ? 'hunt_subdito' : 'hunt_rival');
@@ -1068,9 +1136,85 @@ export class Game {
     }
     if (stage === 1) {
       const sub = mon ? this.rng.pick(['jefe_espectral', 'jefe_reina_plaga', 'jefe_lobo', 'jefe_hielo']) : this.rng.pick(['jefe_heraldo', 'heraldo_itarim']);
-      return [{ def: sub, level: this.p.level + 1, rank, boss: true }, { def: mon ? 'espectro_demoniaco' : 'soldado_luz', level: this.p.level - 1, rank, minion: true }];
+      return [{ def: sub, level: this.p.level + 2, rank, boss: true, story: true }, { def: mon ? 'espectro_demoniaco' : 'soldado_luz', level: this.p.level, rank, minion: true }];
     }
-    return [{ def: 'cazador', level: this.p.level + 3, rank: rankAt(rankIndex(rank) + 1), boss: true, kit: 'rival', name: h.rivalName, hunter: { cls: this.run.nemesis?.cls ?? 'guerrero', aff: h.rivalAff } }];
+    return [{ def: 'cazador', level: this.p.level + 4, rank: rankAt(rankIndex(rank) + 1), boss: true, story: true, kit: 'rival', name: h.rivalName, hunter: { cls: this.run.nemesis?.cls ?? 'guerrero', aff: h.rivalAff } }, { def: '', level: this.p.level + 1, rank, minion: true }];
+  }
+
+  /** Un intento de «¡Levántate!» sobre la escena de extracción en cabeza. */
+  tryExtract(): void {
+    const sc = this.run.queue[0];
+    if (!sc || sc.type !== 'extract' || sc.tries <= 0) return;
+    sc.tries--;
+    if (this.rng.chance(sc.chance)) {
+      sc.last = 'ok';
+      sc.tries = 0;
+      const xp = (this.p.shadowXp ??= {});
+      if (this.p.shadows.includes(sc.shadow)) {
+        xp[sc.shadow] = (xp[sc.shadow] ?? 0) + 5;
+      } else {
+        this.p.shadows.push(sc.shadow);
+        xp[sc.shadow] = xp[sc.shadow] ?? 0;
+        this.resonance(5);
+      }
+    } else sc.last = 'fail';
+  }
+
+  /** Estrés del cazador: sube con el peligro; a 100, crisis (o virtud). */
+  addStress(n: number, reason?: string): void {
+    const r = this.run;
+    if (n > 0 && this.p.blessings?.includes('i_virtud')) n = Math.round(n * 0.75);
+    const before = r.stress ?? 0;
+    r.stress = Math.max(0, Math.min(100, before + n));
+    if (n > 0 && before < 70 && r.stress >= 70) this.say('ESTRÉS', [`${reason ? `${reason}. ` : ''}Te tiemblan las manos. Estrés ${r.stress}/100.`, 'Descansa en casa antes de que se rompa algo.'], 'bad');
+    if (r.stress < 100) return;
+    r.stress = 50;
+    const p = this.p;
+    const traits = (p.traits ??= []);
+    const virtue = this.rng.chance(0.25);
+    const pool = (virtue ? GOOD_TRAITS : BAD_TRAITS).filter((t) => !traits.includes(t));
+    if (!pool.length) return;
+    const t = this.rng.pick(pool);
+    traits.push(t);
+    r.flags[`trait_${t}`] = r.day + TRAIT_DAYS;
+    this.mark(`${virtue ? 'Virtud' : 'Crisis'}: ${TRAITS[t].name}`);
+    this.say(virtue ? '¡VIRTUD!' : 'CRISIS', virtue
+      ? ['El miedo te atraviesa… y te endurece.', `🌟 ${TRAITS[t].name}: ${TRAITS[t].desc}`, `Dura ${TRAIT_DAYS} días.`]
+      : ['La presión puede contigo.', `💢 ${TRAITS[t].name}: ${TRAITS[t].desc}`, `Dura ${TRAIT_DAYS} días (o descansa en casa para acortarlo).`], virtue ? 'epic' : 'bad');
+  }
+
+  hasTrait(t: string): boolean {
+    return !!this.p.traits?.includes(t);
+  }
+
+  /** Rango de un modificador del Pacto de castigo (0 = no firmado). */
+  pact(id: string): number {
+    return pactLevel(this.run.pact, id);
+  }
+
+  /** Relación con un personaje (0–100). */
+  bond(id: string, n: number): void {
+    const b = (this.run.bonds ??= {});
+    b[id] = Math.max(0, Math.min(100, (b[id] ?? 0) + n));
+  }
+
+  bondOf(id: string): number {
+    return this.run.bonds?.[id] ?? 0;
+  }
+
+  addBlessing(id: string): void {
+    const bl = (this.p.blessings ??= []);
+    if (!bl.includes(id)) bl.push(id);
+  }
+
+  /** Apunta un momento clave en la cronología de la run. */
+  mark(text: string): void {
+    (this.run.timeline ??= []).push({ day: this.run.day, text });
+  }
+
+  /** Gasta días desde un evento (trabajos del gremio, misiones). */
+  spendDays(n: number): void {
+    this.run.flags.pendingDays = (this.run.flags.pendingDays ?? 0) + n;
   }
 
   /** Da un objeto único (una sola vez por run). */
@@ -1327,6 +1471,8 @@ export class Game {
   private doHome(): void {
     this.fullHeal();
     this.run.fatigue = 0;
+    this.run.stress = Math.max(0, (this.run.stress ?? 0) - 30);
+    for (const t of this.p.traits ?? []) if (!TRAITS[t]?.good) this.run.flags[`trait_${t}`] = Math.min(Number(this.run.flags[`trait_${t}`] ?? 0), this.run.day + 2);
     for (const c of this.run.companions) {
       c.hp = c.maxHp;
       c.loyalty = Math.min(100, c.loyalty + 3);
@@ -1459,6 +1605,8 @@ export class Game {
       normal: [5, 7], larga: [9, 12], rojo: [6, 8], doble: [5, 6], inestable: [7, 8], elemental: [5, 6], final: [4, 4],
     };
     const total = this.rng.int(...rooms[kind]);
+    const over = rankIndex(rank) - rankIndex(this.p.rank);
+    if (over > 0 || kind === 'rojo' || kind === 'final') this.addStress(6 * Math.max(1, over) + (kind === 'rojo' ? 6 : 0), 'Un portal peligroso');
     this.run.dungeon = {
       rank,
       kind,
@@ -1537,8 +1685,7 @@ export class Game {
   enemyLevel(rank: Rank, bonus = 0): number {
     const [lo, hi] = PORTAL_BANDS[rank];
     const t = Math.min(1, (this.run.day - 1) / Math.max(1, this.run.maxDays - 1));
-    const th = this.run.threat ?? 0;
-    const threatLv = (th >= 1 ? 1 : 0) + (th >= 5 ? 1 : 0) + (th >= 9 ? 1 : 0);
+    const threatLv = this.pact('nivel');
     const local = this.run.dungeon?.local ? DEST_BY_ID[this.run.dungeon.local]?.levelBonus ?? 0 : 0;
     const lv = lo + (hi - lo) * t + this.rng.int(-1, 1) + bonus + threatLv + local;
     return Math.max(1, Math.round(lv));
@@ -1551,10 +1698,10 @@ export class Game {
 
   enemyGroup(rank: Rank, n: number, elite = false): EnemySpec[] {
     const theme = this.run.dungeon?.theme;
-    const th = this.run.threat ?? 0;
+    const th = this.pact('afijos');
     return Array.from({ length: n }, () => {
       const spec: EnemySpec = { def: '', level: this.enemyLevel(rank, elite ? 1 : 0), rank, elite, theme };
-      if (elite && th >= 2) spec.affixes = this.rng.sample(['blindado', 'veloz', 'vampirico', 'explosivo', 'regenerador', 'inmune', 'invocador', 'espinoso', 'furioso'], rankIndex(rank) >= 3 ? 3 : 2);
+      if (elite && th) spec.affixes = this.rng.sample(['blindado', 'veloz', 'vampirico', 'explosivo', 'regenerador', 'inmune', 'invocador', 'espinoso', 'furioso'], rankIndex(rank) >= 3 ? 3 : 2);
       return spec;
     });
   }
@@ -1585,7 +1732,7 @@ export class Game {
             c.log.push('🌑 Tu sombra se mueve sola. Sung Jin-Woo sale de ella y parte el portal en dos: el jefe pierde un 30 % de vida.');
           }
         } else {
-          const extra = rankIndex(rank) >= 3 && this.rng.chance(0.5) ? this.enemyGroup(rank, 1) : [];
+          const extra = this.pact('escolta') ? this.enemyGroup(rank, rankIndex(rank) >= 3 ? 2 : 1) : rankIndex(rank) >= 3 && this.rng.chance(0.5) ? this.enemyGroup(rank, 1) : [];
           startCombat(this, [{ def: '', level: this.bossLevel(rank), rank, boss: true, theme: dg.theme }, ...extra], { type: 'dungeon', boss: true }, false);
         }
         break;
@@ -1618,7 +1765,7 @@ export class Game {
         break;
       }
       case 'descanso':
-        this.heal((this.run.threat ?? 0) >= 4 ? 0.22 : 0.35, 0.5);
+        this.heal(this.pact('descanso') ? 0.22 : 0.35, 0.5);
         for (const c of this.run.companions) c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * 0.35));
         this.say('ZONA SEGURA', ['Encuentras un rincón tranquilo. Recuperas fuerzas.'], 'good');
         break;
@@ -1796,6 +1943,51 @@ export class Game {
     };
   }
 
+  /** Sube un nivel a un compañero (vida y ataque según su rango). */
+  levelCompanion(c: Companion): void {
+    const ref = this.makeCompanion(c.classId, c.rank, c.level + 1, c.name);
+    const ratio = c.hp / Math.max(1, c.maxHp);
+    c.level++;
+    c.maxHp = ref.maxHp;
+    c.atk = ref.atk;
+    c.hp = Math.round(c.maxHp * ratio);
+  }
+
+  /** Coste del hospital de la Asociación para curar a un compañero herido. */
+  hospitalCost(c: Companion): number {
+    return 40 + c.level * 12 + rankIndex(c.rank) * 30;
+  }
+
+  hospital(uid: string): boolean {
+    const c = this.run.companions.find((x) => x.uid === uid);
+    if (!c) return false;
+    const cost = this.hospitalCost(c);
+    if (this.p.gold < cost || (!c.injured && c.hp >= c.maxHp)) return false;
+    this.p.gold -= cost;
+    c.injured = 0;
+    c.hp = c.maxHp;
+    c.loyalty = Math.min(100, c.loyalty + 5);
+    this.say('HOSPITAL', [`Los sanadores de la Asociación atienden a ${c.name}. Vuelve como nuevo.`, `−${cost} de oro · +5 de lealtad`], 'good');
+    return true;
+  }
+
+  /** Da una poción de la mochila a un compañero (fuera de combate). */
+  potionCompanion(uid: string): boolean {
+    const c = this.run.companions.find((x) => x.uid === uid);
+    const id = ['pocion_s', 'pocion_m', 'pocion_l'].find((x) => this.countItem(x) > 0);
+    if (!c || !id || c.hp >= c.maxHp || c.injured) return false;
+    this.consume(id);
+    const pct = id === 'pocion_s' ? 0.35 : id === 'pocion_m' ? 0.6 : 1;
+    c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * pct));
+    c.loyalty = Math.min(100, c.loyalty + 2);
+    return true;
+  }
+
+  setStance(uid: string, stance: Stance): void {
+    const c = this.run.companions.find((x) => x.uid === uid);
+    if (c) c.stance = stance;
+  }
+
   recruit(c: Companion): boolean {
     if (this.run.companions.length >= MAX_COMPANIONS) return false;
     this.run.companions.push(c);
@@ -1806,9 +1998,39 @@ export class Game {
   // Herrero, tienda, mercader
   // ===================================================================
 
+  /** Forja: núcleo de jefe + esencias → arma con técnica propia de tu afinidad. */
+  forgeCost(): { gold: number; mats: [string, number][] } {
+    return { gold: Math.round((250 + this.p.level * 18) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1)), mats: [['nucleo', 1], ['esencia_c', 3], ['esencia_e', 2]] };
+  }
+
+  forge(): string {
+    const cost = this.forgeCost();
+    if (this.p.gold < cost.gold) return 'No tienes oro suficiente.';
+    for (const [m, n] of cost.mats) if (this.countItem(m) < n) return 'Te faltan materiales.';
+    this.p.gold -= cost.gold;
+    for (const [m, n] of cost.mats) for (let i = 0; i < n; i++) this.consume(m);
+    const aff = this.p.primaryAffinity;
+    const rarity = this.p.level >= 25 ? 'legendario' : 'epico';
+    const w = makeEquipment(this.rng, this.uid('i'), this.p.level + 2, rarity, { slot: 'arma', prefer: this.p.classId && CLASSES[this.p.classId].kind === 'base' ? this.p.classId as BaseClassId : null });
+    w.tag = aff;
+    w.effect = TAG_EFFECT[aff];
+    w.skill = `wf_${aff}`;
+    w.name = `${w.name} forjado`;
+    w.value = Math.round(w.value * 1.4);
+    if (!this.addItem(w)) return 'No te cabe en la mochila.';
+    this.mark(`Forjas ${w.name}`);
+    return `Forjas ${w.name}: lleva la técnica «${SKILLS[w.skill].name}».`;
+  }
+
+  /** Habilidades usables en combate: las tuyas y la técnica del arma forjada. */
+  combatSkills(): string[] {
+    const ws = this.p.equipment.arma?.skill;
+    return ws && !this.p.skills.includes(ws) ? [...this.p.skills, ws] : this.p.skills;
+  }
+
   upgradeCost(e: Equipment): { gold: number; mats: [string, number][] } {
     const rm = RARITIES.indexOf(e.rarity) + 1;
-    const gold = Math.round(30 * Math.pow(e.plus + 1, 1.6) * (0.7 + rm * 0.3));
+    const gold = Math.round(30 * Math.pow(e.plus + 1, 1.6) * (0.7 + rm * 0.3) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1));
     const tier = e.plus < 3 ? 'esencia_e' : e.plus < 6 ? 'esencia_c' : 'esencia_a';
     const mats: [string, number][] = [[tier, 1 + (e.plus % 3)]];
     if (e.plus >= 7) mats.push(['nucleo', 1]);
@@ -1949,7 +2171,7 @@ export class Game {
   }
 
   priceOf(it: Item): number {
-    const m = (1.3 + rankIndex(this.p.rank) * 0.08) * ((this.run.threat ?? 0) >= 7 ? 1.25 : 1);
+    const m = (1.3 + rankIndex(this.p.rank) * 0.08) * (this.pact('precios') ? 1.25 : 1) * (this.p.blessings?.includes('w_avaricia') ? 2 : 1) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1);
     if (it.kind === 'consumible') return Math.round(CONSUMABLES[it.id].price * m);
     if (it.kind === 'equipo') return Math.round(it.value * 2.6 * m);
     return Math.round(itemValue(it) * 2 * m);
@@ -2111,14 +2333,26 @@ export class Game {
     m.history = m.history.slice(0, 30);
     // Eco: tu personaje puede aparecer en runs futuras.
     m.echoes = [{ name: this.p.name, classId: this.p.classId, affinity: this.p.primaryAffinity, level: this.p.level, rank: this.p.rank, result }, ...(m.echoes ?? [])].slice(0, 8);
-    if (result === 'win' && (r.threat ?? 0) >= (m.threatMax ?? 0) && (m.threatMax ?? 0) < THREATS.length - 1) {
-      m.threatMax = (r.threat ?? 0) + 1;
-      this.say('AMENAZA', [`Has vencido en ${THREATS[r.threat ?? 0].name}.`, `Se desbloquea ${THREATS[m.threatMax].name}: ${THREATS[m.threatMax].desc}`], 'epic');
+    if (result === 'win' && (r.threat ?? 0) >= (m.threatMax ?? 0) && (m.threatMax ?? 0) < PACT_MAX_HEAT) {
+      m.threatMax = Math.min(PACT_MAX_HEAT, (r.threat ?? 0) + 2);
+      this.say('PACTO DE CASTIGO', [`Has vencido con ${r.threat ?? 0} de calor.`, `Ahora puedes firmar pactos de hasta ${m.threatMax} de calor.`], 'epic');
     }
     if (r.daily) {
       const prev = m.daily;
       const better = !prev || prev.date !== r.daily || (result === 'win' && prev.result !== 'win') || (result === prev.result && r.day > prev.day);
       if (better) m.daily = { date: r.daily, result, day: r.day, level: this.p.level };
+    }
+    if (r.weekly) {
+      const prev = m.weekly;
+      const better = !prev || prev.week !== r.weekly.week || (result === 'win' && prev.result !== 'win') || (result === prev.result && r.day > prev.day);
+      if (better) m.weekly = { week: r.weekly.week, result, day: r.day, level: this.p.level };
+    }
+    this.mark(result === 'win' ? 'Sobrevives al Gran Portal.' : `Caes en el día ${r.day}.`);
+    const got = ACHIEVEMENTS.filter((a) => !(m.achievements ?? []).includes(a.id) && a.check(this, result));
+    if (got.length) {
+      m.achievements = [...(m.achievements ?? []), ...got.map((a) => a.id)];
+      r.achNew = got.map((a) => a.id);
+      this.say('🏆 LOGROS', got.flatMap((a) => [`${a.name}: ${a.desc}`, `Insignia desbloqueada: ${a.insignia} (${a.insigniaDesc})`]), 'epic');
     }
     const unlockedNow = !m.towerUnlocked && m.runsFinished >= TOWER_UNLOCK_RUNS;
     if (unlockedNow) m.towerUnlocked = true;
@@ -2298,6 +2532,7 @@ export function describeBonus(e: Equipment): string {
   for (const [k, v] of Object.entries(e.extras)) parts.push(`+${v} % ${EXTRA_NAMES[k] ?? k}`);
   if (e.tag) parts.push(`afín a ${AFFINITIES[e.tag as AffinityId]?.name ?? e.tag}`);
   if (e.effect && WEAPON_EFFECTS[e.effect]) parts.push(`${WEAPON_EFFECTS[e.effect].label} (${Math.round(WEAPON_EFFECTS[e.effect].chance * 100)} %)`);
+  if (e.skill && SKILLS[e.skill]) parts.push(`técnica «${SKILLS[e.skill].name}»`);
   return parts.join(', ') || 'sin bonificaciones';
 }
 

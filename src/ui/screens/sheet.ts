@@ -6,10 +6,22 @@ import { SKILLS } from '../../data/skills';
 import { CLASSES, classTiers } from '../../data/classes';
 import { AFFINITIES, MASTERY_THRESHOLD, awakeningFor } from '../../data/affinities';
 import { IDENTITY, weaknessesOf } from '../../data/elements';
+import { SHADOW_RANKS, SUMMONS, shadowRank } from '../../data/enemies';
 import { MAX_SKILLS, type Game } from '../../core/game';
 import { AFFINITY_DOMAIN, AFFINITY_PASSIVES, STAT_PERKS, WEAPON_EXPERTISE, WEAPON_GROUPS, activePerks, skillMasteryLevel, weaponExpertise } from '../../data/progression';
 import { skillCostFor } from '../../core/game';
 import type { App } from '../app';
+import { BLESSING_BY_ID, BOND_BLESS, BOND_DUO } from '../../data/blessings';
+import { CHARACTERS } from '../../data/characters';
+import { TRAITS } from '../../data/stress';
+
+const STANCE_LABEL = { equilibrado: '⚖ Equilibrado', agresivo: '⚔ Agresivo', defensivo: '🛡 Defensivo', apoyo: '✚ Apoyo' } as const;
+const STANCE_TEXT = {
+  equilibrado: 'Sin modificadores.',
+  agresivo: '+25 % de daño, −30 % de defensa.',
+  defensivo: 'Provoca al empezar y +50 % de defensa, −15 % de daño.',
+  apoyo: 'Cura al más herido cuando hace falta, −20 % de daño.',
+} as const;
 
 export function sheetScreen(app: App, g: Game): HTMLElement {
   const p = g.p;
@@ -61,7 +73,17 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
     h('div', { class: 'item-main' },
       h('span', { class: 'item-name' }, `${c.name} · ${CLASSES[c.classId]?.name ?? ''} ${c.rank}`),
       h('span', { class: 'item-desc' }, `Nv.${c.level} · ❤ ${c.hp}/${c.maxHp} · sueldo ${c.wage}/día${c.daysLeft != null ? ` · ${c.daysLeft} días` : ''}`),
-      bar(c.loyalty, 100, 'loyal', `Lealtad ${Math.round(c.loyalty)}`))));
+      c.injured ? h('span', { class: 'item-desc warn' }, `🤕 Herido grave: ${c.injured} ${c.injured === 1 ? 'día' : 'días'} de baja`) : null,
+      c.downs ? h('span', { class: 'item-desc' }, `Caídas en esta run: ${c.downs} (riesgo de no levantarse: ${Math.min(90, c.downs * 25)} %)`) : null,
+      bar(c.loyalty, 100, 'loyal', `Lealtad ${Math.round(c.loyalty)}`),
+      h('div', { class: 'chip-row' },
+        ...(['equilibrado', 'agresivo', 'defensivo', 'apoyo'] as const).map((st) => h('button', {
+          class: `chip${(c.stance ?? 'equilibrado') === st ? ' selected' : ''}`, title: STANCE_TEXT[st],
+          onclick: () => app.act((gg) => gg.setStance(c.uid, st)),
+        }, STANCE_LABEL[st]))),
+      h('div', { class: 'row' },
+        btn('🧪 Poción', () => app.act((gg) => { gg.potionCompanion(c.uid); }), { variant: 'ghost', disabled: !!c.injured || c.hp >= c.maxHp || !['pocion_s', 'pocion_m', 'pocion_l'].some((x) => g.countItem(x) > 0) }),
+        g.run.phase === 'day' && (c.injured || c.hp < c.maxHp) ? btn(`🏥 Hospital (${g.hospitalCost(c)})`, () => app.act((gg) => { gg.hospital(c.uid); }), { variant: 'ghost', disabled: g.p.gold < g.hospitalCost(c) }) : null))));
 
   const nextExam = (['D', 'C', 'B', 'A', 'S'] as const).find((r) => RANK_EXAM_LEVEL[r] > 0 && 'EDCBAS'.indexOf(r) === 'EDCBAS'.indexOf(p.rank) + 1);
 
@@ -74,6 +96,14 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
       nextExam ? h('div', { class: 'hud-sub' }, `Examen a rango ${nextExam}: nivel ${RANK_EXAM_LEVEL[nextExam]}`) : null)),
     cls?.passiveText ? panel('Pasivas de clase', h('p', {}, `Nv 10 · ${cls.passiveText}`), ...classTiers(p.classId).map((t) => h('p', { class: p.level >= t.level ? '' : 'note' }, `Nv ${t.level} · ${t.name}: ${t.text}${p.level >= t.level ? '' : ' (bloqueada)'}`))) : null,
     panel('Tu afinidad en combate', h('p', {}, `${AFFINITIES[p.primaryAffinity].icon} Fuerte en ${IDENTITY[p.primaryAffinity].strong}.`), h('p', {}, `Débil: ${IDENTITY[p.primaryAffinity].weak}. Te vence ${weaknessesOf(p.primaryAffinity).map((w) => `${AFFINITIES[w].icon} ${AFFINITIES[w].name}`).join(', ')}.`)),
+    p.shadows.length ? panel(`Ejército de sombras (${p.shadows.length})`, ...p.shadows.map((sid) => {
+      const xp = p.shadowXp?.[sid] ?? 0;
+      const r = shadowRank(xp);
+      const next = SHADOW_RANKS[r + 1];
+      return h('div', { class: 'companion-row' }, h('div', { class: 'ally-icon' }, SUMMONS[sid]?.icon ?? '🌑'),
+        h('div', { class: 'item-main' }, h('span', { class: 'item-name' }, `${SUMMONS[sid]?.name ?? sid} · ${SHADOW_RANKS[r].name}`),
+          next ? bar(xp - SHADOW_RANKS[r].xp, next.xp - SHADOW_RANKS[r].xp, 'exp', `${xp}/${next.xp} para ${next.name}`) : h('span', { class: 'item-desc' }, 'Rango máximo: ataca dos veces')));
+    })) : null,
     p.sacrifice ? panel('Sacrificio', h('p', {}, `Bendición de ${CLASSES[p.sacrifice]?.name ?? p.sacrifice}: +15 % de daño, puntos de despertar al subir de nivel. Ya no puedes despertar.`)) : null,
     p.stardust ? panel('Polvo estelar', h('p', {}, `Consumido ${p.stardust} ${p.stardust === 1 ? 'vez' : 'veces'}: +${p.stardust * 6} % de daño, −${Math.min(40, p.stardust * 5)} % de vida máxima.`)) : null,
     aw ? panel(`👑 ${aw.title}`, h('p', {}, aw.passive)) : null,
@@ -85,7 +115,10 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
     p.tempMods.length ? panel('Efectos temporales', h('ul', { class: 'summary' }, ...p.tempMods.map((m) => h('li', {}, `${m.reason}: ${m.amount > 0 ? '+' : ''}${m.amount} ${STAT_NAMES[m.stat]} (${m.days} días)`)))) : null,
     panel(`Habilidades (${p.skills.length}/${MAX_SKILLS})`, skills),
     comps.length ? panel('Compañeros', ...comps) : null,
-    p.shadows.length ? panel('Ejército de sombras', h('p', {}, p.shadows.join(', '))) : null,
+    (p.blessings ?? []).length ? panel('✦ Bendiciones', ...(p.blessings ?? []).map((id) => BLESSING_BY_ID[id] ? h('p', {}, h('strong', {}, `${BLESSING_BY_ID[id].duo ? '✦✦' : '✦'} ${BLESSING_BY_ID[id].name}`), ` · ${BLESSING_BY_ID[id].desc}`) : null)) : null,
+    Object.keys(g.run.bonds ?? {}).length ? panel('🤝 Relaciones', h('p', { class: 'note' }, `Con ${BOND_BLESS} de relación un personaje puede bendecirte; con ${BOND_DUO} con dos a la vez, una bendición doble. Sube conociéndolos, en misiones y yendo con ellos.`),
+      ...Object.entries(g.run.bonds ?? {}).sort((a, b) => b[1] - a[1]).map(([cid, v]) => h('div', { class: 'bond-row' }, h('span', {}, CHARACTERS[cid]?.name ?? cid), bar(v, 100, v >= BOND_DUO ? 'exp' : v >= BOND_BLESS ? 'mp' : 'loyal', `${v}`)))) : null,
+    (g.run.stress ?? 0) > 0 || (p.traits ?? []).length ? panel('😰 Estrés', bar(g.run.stress ?? 0, 100, 'hp', `${g.run.stress ?? 0}/100`), h('p', { class: 'note' }, 'Sube en portales difíciles, al caer compañeros y al huir. A 100 sufres una crisis (o una virtud). Baja descansando y en la ciudad.'), ...(p.traits ?? []).map((t) => h('p', {}, TRAITS[t] ? `${TRAITS[t].good ? '🌟' : '💢'} ${TRAITS[t].name}: ${TRAITS[t].desc}` : t))) : null,
   );
   void AFFINITIES;
 }

@@ -6,8 +6,11 @@ import { makeSummon, startCombat, type EnemySpec } from '../core/combat';
 import { itemName, makeConsumable, makeEquipment, makeMaterial, rollRarity } from '../core/loot';
 import { rankAt, rankIndex, totalStats, formatStats, distribute, growthWeights } from '../core/player';
 import { AFFINITIES, AFFINITY_IDS, awakeningFor } from './affinities';
+import { FUSIONS } from './fusions';
+import { CHARACTERS } from './characters';
+import { BLESSINGS, BLESSING_BY_ID, BOND_BLESS, BOND_DUO } from './blessings';
 import { SKILLS } from './skills';
-import { BASE_CLASSES, CLASSES } from './classes';
+import { BASE_CLASSES, CLASSES, isHiddenClass } from './classes';
 import { SUMMONS } from './enemies';
 import type { BaseClassId, Contract, Rank, StatKey } from '../core/types';
 
@@ -113,6 +116,139 @@ const canBuy = (g: Game, id: string, price: number) => g.p.gold >= price && g.ca
 
 const leave: EventChoice = { label: 'Marcharse', run: () => ['Decides no meterte.'] };
 
+/** Encargos especiales del gremio: se ofrecen con buena reputación, una vez por run. */
+interface SpecialMission { id: string; name: string; hint: string; ok: (g: Game) => boolean }
+const SPECIAL_MISSIONS: SpecialMission[] = [
+  { id: 'jeju', name: 'Incursión de Jeju', hint: 'Viaje de 3 días a la isla de las hormigas', ok: (g) => (g.run.guildRep ?? 0) >= 30 && rankIndex(g.p.rank) >= rankIndex('B') },
+  { id: 'escuela', name: 'Puerta roja en la escuela', hint: 'Rescate de estudiantes', ok: (g) => (g.run.guildRep ?? 0) >= 15 && rankIndex(g.p.rank) >= rankIndex('D') },
+  { id: 'kamish', name: 'La cacería de Kamish', hint: 'Dragón legendario · rango S', ok: (g) => (g.run.guildRep ?? 0) >= 50 && g.p.rank === 'S' },
+  { id: 'escolta', name: 'Escolta del presidente', hint: 'Protege a Go Gun-Hee: si cae, fallas', ok: (g) => (g.run.guildRep ?? 0) >= 25 && rankIndex(g.p.rank) >= rankIndex('C') },
+  { id: 'itarim', name: 'Investigación de Itarim', hint: 'El origen del polvo estelar', ok: (g) => (g.run.guildRep ?? 0) >= 35 && (g.p.stardust ?? 0) >= 1 },
+  { id: 'torneo', name: 'Torneo de gremios', hint: '3 duelos seguidos', ok: (g) => (g.run.guildRep ?? 0) >= 20 },
+];
+
+function specialMissions(g: Game): SpecialMission[] {
+  const avail = SPECIAL_MISSIONS.filter((m) => !g.flag(`mis_${m.id}`) && m.ok(g));
+  if (!avail.length) return [];
+  // Aparece uno al azar (fijo para el día).
+  const i = (g.run.day * 7 + avail.length) % avail.length;
+  return (g.run.day + avail.length) % 3 === 0 ? [] : [avail[i]];
+}
+
+function torneoDuel(g: Game, round: number): void {
+  const cls = g.rng.pick(BASE_CLASSES);
+  const aff = g.rng.pick(AFFINITY_IDS);
+  fight(g, `torneo_${round}`, [{ def: '', level: lvl(g) + round, rank: g.p.rank, elite: round === 3, hunter: { cls, aff } }], { names: [round === 3 ? 'El campeón' : `Duelista ${round}`], nonLethal: true });
+}
+
+/** Cadena de clase oculta: indicio → misión oculta (día) → premio (sacrificio). */
+interface HiddenChain {
+  cls: string;
+  hint: { context: 'dungeon' | 'city'; title: string; text: string[]; cond: (g: Game) => boolean; option?: string; weight?: number };
+  level: number;
+  mission: { title: string; text: string[]; specs: (g: Game) => EnemySpec[]; names?: string[]; nonLethal?: boolean };
+  prize: string[];
+}
+
+function hiddenChain(c: HiddenChain): EventDef[] {
+  const f1 = `${c.cls}_1`;
+  const done = `${c.cls}_done`;
+  const free = (g: Game) => !isHiddenClass(g.p.classId);
+  return [
+    {
+      id: `hc_${c.cls}_pista`, context: c.hint.context, title: c.hint.title, once: true, weight: c.hint.weight ?? 1.5,
+      option: c.hint.option, optionDesc: c.hint.option ? '0 días.' : undefined, cost: 0,
+      condition: (g) => free(g) && !g.flag(f1) && c.hint.cond(g),
+      text: c.hint.text,
+      choices: [
+        { label: 'Aceptar la llamada', tone: 'epic', run: (g) => { g.setFlag(f1); g.resonance(8); return [`[SISTEMA] Misión oculta desbloqueada: «${c.mission.title}».`, `Requisito: nivel ${c.level}.`, '⚠ Las clases ocultas exigen un sacrificio.']; } },
+        { label: 'Ignorarla', run: () => ['La voz se apaga. Quizá vuelva.'] },
+      ],
+    },
+    {
+      id: `hc_${c.cls}`, context: 'hidden', title: c.mission.title, option: `[Misión oculta] ${c.mission.title}`, optionDesc: 'Cambio de clase oculto. 1 día.', cost: 1,
+      condition: (g) => free(g) && !!g.flag(f1) && !g.flag(done) && g.p.level >= c.level,
+      text: c.mission.text,
+      choices: [
+        { label: 'Afrontar la prueba', tone: 'epic', run: (g) => { fight(g, `hc_${c.cls}`, c.mission.specs(g), { names: c.mission.names, nonLethal: c.mission.nonLethal }); return []; } },
+        { label: 'Aún no', run: () => ['La prueba seguirá esperando.'] },
+      ],
+      onWin: (g) => { g.setFlag(done); g.startEvent(`hc_${c.cls}_premio`); },
+    },
+    {
+      id: `hc_${c.cls}_premio`, context: 'system', title: CLASSES[c.cls].name,
+      text: (g) => [...c.prize, `¿Aceptas convertirte en ${CLASSES[c.cls].name.toUpperCase()}?`, CLASSES[c.cls].passiveText ?? '', sacrificeLine(g)],
+      choices: [
+        { label: `Aceptar: ${CLASSES[c.cls].name}`, tone: 'epic', run: (g) => { g.setClass(c.cls); g.resonance(15); return [`Clase oculta: ${CLASSES[c.cls].name}.`]; } },
+        { label: 'Rechazar el poder', run: (g) => [reward(g, 'stats', 5), 'Sigues siendo tú. El poder se disipa.'] },
+      ],
+    },
+  ];
+}
+
+const themeIs = (g: Game, id: string) => g.run.dungeon?.theme === id;
+const hasAff = (g: Game, ...a: string[]) => g.p.affinities.some((x) => a.includes(x));
+const clsIn = (g: Game, ...c: string[]) => !!g.p.classId && c.includes(g.p.classId);
+
+const HIDDEN_CHAINS: HiddenChain[] = [
+  {
+    cls: 'llamas_blancas', level: 18,
+    hint: { context: 'dungeon', title: 'Un trono de llamas blancas', cond: (g) => themeIs(g, 'castillo_demonio') && hasAff(g, 'fuego', 'rayo'), weight: 6, text: ['En lo más alto del castillo hay un trono vacío rodeado de llamas blancas.', 'Una voz grave resuena: «Tu fuego me resulta familiar, humano. ¿Quieres saber lo que es arder de verdad?»'] },
+    mission: { title: 'El rey de los demonios', text: ['Baran, el Monarca de las Llamas Blancas, te espera en su trono. A su alrededor, su legión.'], specs: (g) => [{ def: 'jefe_demonio', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }, { def: 'demonio', level: lvl(g), rank: g.p.rank, minion: true }, { def: 'demonio', level: lvl(g), rank: g.p.rank, minion: true }], names: ['Baran', 'Demonio', 'Demonio'] },
+    prize: ['Baran cae de rodillas y se ríe entre las llamas.', '«Interesante… Toma mi fuego. Veamos qué haces con él.»'],
+  },
+  {
+    cls: 'frio_eterno', level: 16,
+    hint: { context: 'dungeon', title: 'Un corazón de hielo', cond: (g) => (themeIs(g, 'tundra') || !!g.flag('baruka')) && hasAff(g, 'hielo', 'agua'), weight: 6, text: ['En el centro de la ventisca late un corazón de hielo azul.', 'Al tocarlo, una voz helada: «El frío no se domina. Se hereda.»'] },
+    mission: { title: 'El invierno eterno', text: ['El Monarca del Frío Eterno despierta de su sueño de mil años.'], specs: (g) => [{ def: 'jefe_hielo', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }, { def: 'elfo_hielo', level: lvl(g), rank: g.p.rank, minion: true }], names: ['Monarca del Frío Eterno', 'Elfo de las nieves'] },
+    prize: ['El monarca se rompe en mil pedazos de hielo. Uno de ellos se posa en tu pecho.'],
+  },
+  {
+    cls: 'colmillos', level: 16,
+    hint: { context: 'dungeon', title: 'Huellas gigantes', cond: (g) => themeIs(g, 'bosque_lobos') && (clsIn(g, 'asesino', 'guerrero', 'danzarin', 'bestias') || hasAff(g, 'viento')), weight: 6, text: ['Huellas de garras del tamaño de un coche. Los lobos se apartan a tu paso.', 'Un aullido lejano: Rakan, el rey de las bestias, te ha olido.'] },
+    mission: { title: 'El rey de las bestias', text: ['Rakan salta desde la oscuridad. Es más rápido que cualquier cosa que hayas visto.'], specs: (g) => [{ def: 'jefe_lobo', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }, { def: 'lobo_colmillo', level: lvl(g), rank: g.p.rank, minion: true }, { def: 'lobo_colmillo', level: lvl(g), rank: g.p.rank, minion: true }], names: ['Rakan', 'Lobo', 'Lobo'] },
+    prize: ['Rakan se tumba, herido. «Pocos han sido más rápidos que yo. Corre conmigo.»'],
+  },
+  {
+    cls: 'plaga', level: 16,
+    hint: { context: 'dungeon', title: 'El nido real', cond: (g) => themeIs(g, 'nido') && (clsIn(g, 'invocador', 'asesino', 'espectros', 'pastor') || g.p.skills.some((x) => SKILLS[x]?.tags.includes('veneno'))), weight: 6, text: ['Las paredes del nido zumban. Miles de insectos te observan sin atacar.', 'Una voz que son mil voces: «Eres pequeño… pero sabes envenenar. Ven a verme.»'] },
+    mission: { title: 'La reina de los insectos', text: ['Querehsha, la reina de la plaga, despliega sus alas.'], specs: (g) => [{ def: 'jefe_reina_plaga', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }, { def: 'insecto_plaga', level: lvl(g), rank: g.p.rank, minion: true }, { def: 'insecto_plaga', level: lvl(g), rank: g.p.rank, minion: true }], names: ['Querehsha', 'Insecto', 'Insecto'] },
+    prize: ['La reina cae. El enjambre entero gira hacia ti… y se inclina.'],
+  },
+  {
+    cls: 'fragmento', level: 18,
+    hint: { context: 'dungeon', title: 'Una luz que habla', cond: (g) => themeIs(g, 'santuario_luz') && (hasAff(g, 'luz') || g.p.awakening?.faction === 'fragmento'), weight: 6, text: ['El santuario se ilumina. Una luz cálida te envuelve sin quemar.', '«Necesitamos un recipiente. Tu cuerpo podría aguantarlo… o no.»'] },
+    mission: { title: 'El recipiente del Gobernante', text: ['La luz se condensa en un guerrero alado: la prueba del Gobernante.'], specs: (g) => [{ def: 'jefe_heraldo', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }, { def: 'soldado_luz', level: lvl(g), rank: g.p.rank, minion: true }], names: ['Prueba del Gobernante', 'Soldado de luz'] },
+    prize: ['La luz entra en tu cuerpo. Duele. Después, calma.', '«Ahora llevas un fragmento de nosotros.»'],
+  },
+  {
+    cls: 'estelar', level: 18,
+    hint: { context: 'dungeon', title: 'Las estrellas te llaman', cond: (g) => (g.p.stardust ?? 0) >= 3, weight: 5, text: ['Ves estrellas aunque cierres los ojos. El polvo de tus venas canta.', '«Ya casi eres uno de los nuestros. Termina el camino.»'] },
+    mission: { title: 'La llamada de Itarim', text: ['El cielo se abre sobre ti. Un heraldo de Itarim desciende para juzgarte.'], specs: (g) => [{ def: 'heraldo_itarim', level: lvl(g) + 5, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }, { def: 'engendro_estelar', level: lvl(g) + 1, rank: g.p.rank, minion: true }], names: ['Heraldo de Itarim', 'Engendro estelar'] },
+    prize: ['El heraldo se disuelve en tu interior. Ya no sabes dónde acabas tú y dónde empieza el polvo.'],
+  },
+  {
+    cls: 'coloso', level: 20,
+    hint: { context: 'city', title: 'Una llamada desde Nueva York', option: 'Thomas Andre te llama', cond: (g) => !!g.flag('viaje_eeuu') && (clsIn(g, 'guerrero', 'paladin', 'runico', 'bestias') || totalStats(g.p).vit >= 30), weight: 2, text: ['«Eh, coreano. Tienes un cuerpo que aguanta. Si de verdad quieres saber lo que es ser un Goliat, ven a pelear conmigo en serio.»'] },
+    mission: { title: 'El Goliat', text: ['Thomas Andre se quita las gafas de sol. «Sin contenerme esta vez.»'], specs: (g) => [{ def: '', level: lvl(g) + 6, rank: 'S', boss: true, story: true, hunter: { cls: 'guerrero', aff: 'tierra' } }], names: ['Thomas Andre'], nonLethal: true },
+    prize: ['Thomas Andre se levanta del cráter riéndose. «¡Por fin alguien que pega como yo!»'],
+  },
+];
+
+/** Personajes con buena relación que aún no te han bendecido. */
+function blessCandidates(g: Game): string[] {
+  const mine = g.p.blessings ?? [];
+  return Object.keys(g.run.bonds ?? {}).filter((c) => g.bondOf(c) >= BOND_BLESS
+    && BLESSINGS.some((b) => !b.duo && b.from[0] === c) && !BLESSINGS.some((b) => !b.duo && b.from[0] === c && mine.includes(b.id)));
+}
+
+/** Bendiciones dobles posibles (una por run). */
+function duoCandidates(g: Game): typeof BLESSINGS {
+  const mine = g.p.blessings ?? [];
+  if (BLESSINGS.some((b) => b.duo && mine.includes(b.id))) return [];
+  return BLESSINGS.filter((b) => b.duo && b.from.every((c) => g.bondOf(c) >= BOND_DUO));
+}
+
 /** Aviso del sacrificio de las clases ocultas. */
 function sacrificeLine(g: Game): string {
   if (!g.p.awakening) return '⚠ Una clase oculta ocupa el lugar de un despertar: si aceptas, ya no podrás despertar. A cambio, su bendición: +3 a todo y +15 % de daño.';
@@ -158,15 +294,34 @@ export const EVENTS: EventDef[] = [
           },
         };
       }),
+      ...specialMissions(g).map((m): EventChoice => ({
+        label: `⭐ Encargo especial: ${m.name}`, hint: `${m.hint} · gasta 1 día`, tone: 'epic',
+        run: (gg) => { gg.spendDays(1); gg.setFlag(`mis_${m.id}`); gg.startEvent(`mis_${m.id}`); return []; },
+      })),
+      {
+        label: 'Comprar un tomo de técnicas (200)', hint: 'Revela una receta de fusión que no conoces',
+        visible: (gg) => FUSIONS.some((f) => !gg.meta.recipes.includes(f.id)),
+        enabled: (gg) => gg.p.gold >= 200,
+        run: (gg) => {
+          const unk = FUSIONS.filter((f) => !gg.meta.recipes.includes(f.id));
+          // Prioriza recetas con algún ataque que ya llevas.
+          const mine = unk.filter((f) => gg.p.skills.includes(f.a) || gg.p.skills.includes(f.b));
+          const f = gg.rng.pick(mine.length ? mine : unk);
+          gg.p.gold -= 200;
+          gg.meta.recipes.push(f.id);
+          return ['Un viejo cazador te vende un tomo gastado.', `🧪 Receta: ${SKILLS[f.a].name} + ${SKILLS[f.b].name} → ${SKILLS[f.result].name}.`, 'Queda apuntada en el Códice.'];
+        },
+      },
       {
         label: 'Ver el tablón de encargos con plazo', hint: `${(g.run.contracts ?? []).length}/2 aceptados · reputación ${g.run.guildRep ?? 0}`,
         enabled: (gg) => (gg.run.contracts ?? []).length < 2,
         run: (gg) => { gg.startEvent('guild_encargos'); return []; },
       },
       {
-        label: 'Aceptar un encargo de caza',
-        hint: 'Combate · oro',
+        label: 'Aceptar un encargo de caza (1 día)',
+        hint: 'Combate · oro · gasta el día',
         run: (gg) => {
+          gg.spendDays(1);
           fight(gg, 'guild', [spec(gg, 0), spec(gg, 0)]);
           gg.setFlag('guild_job');
           return ['Aceptas el encargo: una pareja de monstruos ha escapado de un portal.'];
@@ -862,6 +1017,15 @@ export const EVENTS: EventDef[] = [
     ],
   },
   {
+    id: 'd_templo_puerta', context: 'dungeon', title: 'Una puerta que no estaba ahí', weight: 0.5, once: true,
+    condition: (g) => !g.flag('sombras_1') && !isHiddenClass(g.p.classId) && g.run.day >= 2 && g.run.day <= 14,
+    text: ['Al fondo del portal, una grieta da a una escalera que baja hacia la oscuridad.', 'Notas algo que no sabes explicar: como si alguien te estuviera esperando ahí abajo.'],
+    choices: [
+      { label: 'Bajar', tone: 'epic', run: (g) => { g.startEvent('d_templo'); return ['Bajas. La grieta se cierra detrás de ti.']; } },
+      { label: 'No arriesgarte', run: () => ['Das media vuelta. La sensación desaparece… casi.'] },
+    ],
+  },
+  {
     id: 'd_templo', context: 'dungeon', title: 'Templo de las estatuas',
     condition: (g) => !!g.run.dungeon?.hidden && !g.flag('sombras_1') && (g.flag('sistema') > 0 || g.flag('debil') > 0 || g.p.classId === 'nigromante'),
     weight: 6,
@@ -873,7 +1037,7 @@ export const EVENTS: EventDef[] = [
       g.setFlag('sombras_1');
       g.resonance(25);
       g.addStats({ fue: 2, agi: 2, int: 2, vit: 2, per: 2 });
-      g.say('SISTEMA', ['Has sobrevivido al templo.', '[SISTEMA] Has cumplido las condiciones para ser Jugador.', '+2 a todos tus stats. Se ha desbloqueado una misión oculta (requisito: nivel 18 y 3 misiones diarias cumplidas).'], 'epic');
+      g.say('SISTEMA', ['Has sobrevivido al templo.', '[SISTEMA] Has cumplido las condiciones para ser Jugador.', '+2 a todos tus stats.', '🌑 MARCA DEL JUGADOR: tras vencer a un jefe o una élite podrás intentar extraer su sombra (1 intento, máximo 2 sombras).', 'Se ha desbloqueado una misión oculta (requisito: nivel 14 y 2 misiones diarias cumplidas).'], 'epic');
       g.checkMega();
     },
   },
@@ -883,7 +1047,7 @@ export const EVENTS: EventDef[] = [
   // ===================================================================
   {
     id: 'x_umbral', context: 'hidden', title: 'La Prueba del Umbral', option: '[Misión oculta] La Prueba del Umbral', optionDesc: 'Cambio de clase oculto. 1 día.', cost: 1,
-    condition: (g) => !!g.flag('nigro_1') && !g.flag('nigro_done') && g.p.level >= 12 && g.p.classId !== 'nigromante' && g.p.classId !== 'sombras',
+    condition: (g) => !!g.flag('nigro_1') && !g.flag('nigro_done') && g.p.level >= 12 && !isHiddenClass(g.p.classId),
     text: ['Bajas a una cripta. Una puerta de hueso se abre: dentro te esperan soldados muertos que no deberían moverse.'],
     choices: [
       { label: 'Afrontar la prueba', tone: 'epic', run: (g) => { fight(g, 'x_umbral', [{ def: 'esqueleto', level: lvl(g) + 2, rank: g.p.rank, elite: true }, { def: 'esqueleto', level: lvl(g) + 2, rank: g.p.rank, elite: true }, { def: 'caballero_maldito', level: lvl(g) + 3, rank: g.p.rank, boss: true }]); return []; } },
@@ -901,7 +1065,7 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'x_sombras', context: 'hidden', title: 'Misión de cambio de clase', option: '[Misión oculta] El cambio de clase', optionDesc: 'Algo te llama desde la oscuridad. 1 día.', cost: 1,
-    condition: (g) => !!g.flag('sombras_1') && g.p.level >= 18 && g.run.counters.questsDone >= 3 && g.p.classId !== 'sombras' && g.p.classId !== 'nigromante',
+    condition: (g) => !!g.flag('sombras_1') && g.p.level >= 14 && g.run.counters.questsDone >= 2 && !isHiddenClass(g.p.classId),
     text: ['[SISTEMA] Misión de cambio de clase. Sobrevive y derrota al caballero que guarda el castillo.', 'Un caballero de armadura roja te espera con la espada desenvainada.'],
     choices: [
       { label: 'Aceptar la misión', tone: 'epic', run: (g) => { fight(g, 'x_sombras', [{ def: 'jefe_caballero', level: lvl(g) + 4, rank: g.p.rank, boss: true }, { def: 'caballero_maldito', level: lvl(g), rank: g.p.rank }, { def: 'caballero_maldito', level: lvl(g), rank: g.p.rank }], { names: ['Caballero de sangre', 'Guardia', 'Guardia'] }); return []; } },
@@ -968,6 +1132,150 @@ export const EVENTS: EventDef[] = [
       leave,
     ],
   },
+
+  ...HIDDEN_CHAINS.flatMap(hiddenChain),
+
+  // ===================================================================
+  // V5 · BENDICIONES DE LOS PERSONAJES
+  // ===================================================================
+  {
+    id: 'bendicion', context: 'city', title: 'Alguien quiere hablar contigo', weight: 1.6,
+    option: 'Un viejo conocido te busca', optionDesc: '0 días.', cost: 0,
+    condition: (g) => blessCandidates(g).length > 0,
+    setup: (g, v) => { v.char = g.rng.pick(blessCandidates(g)); },
+    text: (_g, v) => [`${CHARACTERS[String(v.char)]?.name ?? v.char} te espera a la salida de la Asociación.`, '«Te he estado observando. Quiero ayudarte. Elige.»'],
+    choices: (g, v) => [
+      ...BLESSINGS.filter((b) => !b.duo && b.from[0] === v.char).map((b): EventChoice => ({
+        label: `✦ ${b.name}`, hint: b.desc, tone: 'epic',
+        run: (gg) => { gg.addBlessing(b.id); gg.bond(String(v.char), 10); gg.mark(`Bendición de ${CHARACTERS[String(v.char)]?.name}: ${b.name}`); return [`Bendición: ${b.name}.`, b.desc]; },
+      })),
+      { label: 'Ahora no', run: () => { g.bond(String(v.char), -5); return ['«Como quieras. La oferta sigue en pie.»']; } },
+    ],
+  },
+  {
+    id: 'bendicion_doble', context: 'city', title: 'Una alianza inesperada', weight: 1.2, rare: true,
+    option: 'Dos personajes quieren verte a la vez', optionDesc: '0 días.', cost: 0,
+    condition: (g) => duoCandidates(g).length > 0,
+    setup: (g, v) => { v.duo = g.rng.pick(duoCandidates(g)).id; },
+    text: (_g, v) => {
+      const d = BLESSING_BY_ID[String(v.duo)];
+      return [`${d.from.map((c) => CHARACTERS[c]?.name ?? c).join(' y ')} te esperan juntos.`, '«Hemos hablado. Si los dos confiamos en ti, podemos darte algo que nadie más tiene.»', `✦✦ BENDICIÓN DOBLE: ${d.name}`, d.desc];
+    },
+    choices: (_g, v) => [
+      { label: `Aceptar: ${BLESSING_BY_ID[String(v.duo)].name}`, tone: 'epic', run: (g) => { const d = BLESSING_BY_ID[String(v.duo)]; g.addBlessing(d.id); g.resonance(15); g.mark(`Bendición doble: ${d.name}`); return [`Bendición doble: ${d.name}.`, d.desc]; } },
+      { label: 'Rechazar', run: () => ['Se miran entre ellos, decepcionados.'] },
+    ],
+  },
+
+  // ===================================================================
+  // V5 · ENCARGOS ESPECIALES DEL GREMIO
+  // ===================================================================
+  {
+    id: 'mis_jeju', context: 'system', title: 'Incursión de Jeju', character: 'choi-jong-in',
+    text: ['Choi Jong-In en persona te llama. «La Asociación prepara la incursión de Jeju. Queremos a los mejores. ¿Vienes?»'],
+    choices: [
+      { label: 'Embarcar hacia Jeju', tone: 'epic', run: (g) => { g.startTravel('jeju'); if (!g.run.queue.some((q) => q.type === 'event' && q.eventId === 'tr_jeju')) g.startEvent('tr_jeju'); return []; } },
+      { label: 'Rechazar', run: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) - 5; return ['Choi cuelga decepcionado. −5 de reputación.']; } },
+    ],
+  },
+  {
+    id: 'mis_escuela', context: 'system', title: 'Puerta roja en la escuela',
+    text: ['Un portal rojo se ha tragado un aula entera de un instituto. Dentro hace un frío mortal.', 'Hay estudiantes atrapados. Cada minuto cuenta.'],
+    choices: [{ label: 'Entrar a por ellos', tone: 'epic', run: (g) => { fight(g, 'mis_escuela', [spec(g, 0, { theme: 'tundra' }), spec(g, 0, { theme: 'tundra' }), spec(g, 0, { theme: 'tundra', elite: true })]); return []; } }],
+    onWin: (g) => g.startEvent('mis_escuela_2'),
+  },
+  {
+    id: 'mis_escuela_2', context: 'system', title: 'El aula helada',
+    text: ['Encuentras a los estudiantes acurrucados alrededor de una hoguera. Algo enorme se acerca entre la nieve.'],
+    choices: [
+      { label: 'Protegerlos', tone: 'epic', run: (g) => { fight(g, 'mis_escuela_fin', [{ def: 'jefe_hielo', level: lvl(g) + 3, rank: g.p.rank, boss: true, story: true }]); return []; } },
+    ],
+  },
+  {
+    id: 'mis_escuela_fin', context: 'system', title: 'Rescate', text: ['…'], choices: [leave],
+    onWin: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 10; g.align(-3); g.say('RESCATE', ['Sacas a todos los estudiantes con vida. Los padres lloran en la puerta.', '+10 de reputación', reward(g, 'gold', 250 + lvl(g) * 15), reward(g, 'stats', 3)], 'epic'); },
+  },
+  {
+    id: 'mis_kamish', context: 'system', title: 'La cacería de Kamish',
+    text: ['Hace años, el dragón Kamish arrasó una ciudad y mató a cinco cazadores de rango S.', 'Ha vuelto a aparecer. La Asociación te pide que lideres la cacería.'],
+    choices: [
+      { label: 'Cazar al dragón', tone: 'epic', run: (g) => { fight(g, 'mis_kamish', [{ def: 'jefe_dragon', level: lvl(g) + 6, rank: 'S', boss: true, story: true, name: 'Kamish' }, { def: 'wyvern', level: lvl(g) + 2, rank: 'S', minion: true }]); return []; } },
+      { label: 'Todavía no', run: (g) => { g.setFlag('mis_kamish', 0); return ['Kamish puede esperar. Por ahora.']; } },
+    ],
+    onWin: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 20; g.resonance(30); g.giveUniqueReward('colmillo_kamish'); g.say('KAMISH', ['El dragón cae. Todo el país lo ve en directo.', '+20 de reputación', reward(g, 'stats', 6)], 'epic'); },
+  },
+  {
+    id: 'mis_escolta', context: 'system', title: 'Escolta del presidente', character: 'go-gun-hee',
+    text: ['Go Gun-Hee tiene que inspeccionar un portal en persona. Está enfermo, pero no lo admite.', '«Confío en ti. Si caigo, que no sea por culpa de un monstruo.»'],
+    choices: [
+      {
+        label: 'Escoltarle', tone: 'epic', run: (g) => {
+          const c = g.makeCompanion('guerrero', 'S', lvl(g) + 2, 'Go Gun-Hee', { daysLeft: 0, wage: 0, loyalty: 100 });
+          c.hp = Math.round(c.maxHp * 0.7);
+          g.run.companions.push(c);
+          g.setFlag('escolta_uid', 1);
+          (g.run.portalAllies ??= []).push(c.uid);
+          fight(g, 'mis_escolta', [spec(g, 0, { elite: true }), spec(g, 0), spec(g, 0)]);
+          return [];
+        },
+      },
+    ],
+    onWin: (g) => {
+      const c = g.run.companions.find((x) => x.name === 'Go Gun-Hee');
+      g.run.companions = g.run.companions.filter((x) => x.name !== 'Go Gun-Hee');
+      if (c && c.hp > 0) {
+        g.run.guildRep = (g.run.guildRep ?? 0) + 12;
+        g.say('ESCOLTA', ['Go Gun-Hee sale del portal por su propio pie. «Gracias, cazador.»', '+12 de reputación', reward(g, 'item', 3)], 'epic');
+      } else {
+        g.run.guildRep = (g.run.guildRep ?? 0) - 15;
+        g.say('ESCOLTA', ['Has cerrado el portal, pero el presidente ha caído herido. La Asociación no lo olvidará.', '−15 de reputación'], 'bad');
+      }
+    },
+    onLose: (g) => { g.run.companions = g.run.companions.filter((x) => x.name !== 'Go Gun-Hee'); },
+  },
+  {
+    id: 'mis_itarim', context: 'system', title: 'Investigación de Itarim',
+    text: ['La Asociación ha rastreado el polvo estelar hasta un portal sellado.', 'Dentro, las paredes están cubiertas de símbolos que no son de este mundo.'],
+    choices: [{ label: 'Bajar al portal sellado', tone: 'epic', run: (g) => { fight(g, 'mis_itarim', [{ def: 'engendro_estelar', level: lvl(g) + 2, rank: g.p.rank, elite: true }, { def: 'engendro_estelar', level: lvl(g) + 1, rank: g.p.rank }]); return []; } }],
+    onWin: (g) => g.startEvent('mis_itarim_2'),
+  },
+  {
+    id: 'mis_itarim_2', context: 'system', title: 'Los símbolos',
+    text: ['Los símbolos cuentan una historia: los Itarim no buscan conquistar este mundo. Buscan algo que dejaron aquí.', 'Al fondo, una puerta de luz se abre sola.'],
+    choices: [
+      { label: 'Cruzar la puerta', tone: 'epic', run: (g) => { fight(g, 'mis_itarim_fin', [{ def: 'heraldo_itarim', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }]); return []; } },
+      { label: 'Salir y entregar el informe', run: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 5; return ['Sales con lo que has visto. +5 de reputación.']; } },
+    ],
+  },
+  {
+    id: 'mis_itarim_fin', context: 'system', title: 'El origen', text: ['…'], choices: [leave],
+    onWin: (g) => { g.p.stardust = Math.max(0, (g.p.stardust ?? 0) - 2); g.setFlag('itarim_origen'); g.resonance(20); g.run.guildRep = (g.run.guildRep ?? 0) + 15; g.say('ITARIM', ['El heraldo se deshace. Antes de desaparecer, susurra: «El Sistema no es vuestro. Es nuestro.»', 'Polvo estelar −2 · +15 de reputación', reward(g, 'item', 3)], 'epic'); },
+  },
+  {
+    id: 'mis_torneo', context: 'system', title: 'Torneo de gremios',
+    setup: (_g, v) => { v.round = 1; },
+    text: ['El Gran Torneo de gremios: tres duelos seguidos, sin descanso, ante todo Seúl.'],
+    choices: [{ label: 'Primer duelo', tone: 'epic', run: (g) => { torneoDuel(g, 1); return []; } }, { label: 'Retirarse', run: () => ['Mejor otro año.'] }],
+  },
+  {
+    id: 'mis_torneo_2', context: 'system', title: 'Torneo · semifinal', text: ['La grada ruge. Tu siguiente rival ya te espera.'],
+    choices: [{ label: 'Semifinal', tone: 'epic', run: (g) => { torneoDuel(g, 2); return []; } }],
+  },
+  {
+    id: 'mis_torneo_3', context: 'system', title: 'Torneo · final', text: ['La final. El campeón del año pasado te mira con una sonrisa.'],
+    choices: [{ label: 'Final', tone: 'epic', run: (g) => { torneoDuel(g, 3); return []; } }],
+  },
+  ...[1, 2, 3].map((r): EventDef => ({
+    id: `torneo_${r}`, context: 'system', title: 'Duelo', text: ['…'], choices: [leave],
+    onWin: (g) => {
+      g.heal(0.3, 0.3);
+      if (r < 3) { g.say('TORNEO', [`Ganas el duelo ${r}. Recuperas algo de aliento.`], 'good'); g.startEvent(`mis_torneo_${r + 1}`); return; }
+      g.run.guildRep = (g.run.guildRep ?? 0) + 15;
+      g.giveUniqueReward('medalla_torneo');
+      g.say('TORNEO', ['¡Campeón del torneo de gremios!', '+15 de reputación', reward(g, 'gold', 300 + lvl(g) * 20)], 'epic');
+    },
+    onLose: (g) => g.say('TORNEO', [`Caes en el duelo ${r}. El público aplaude igualmente.`, reward(g, 'exp', 60 + lvl(g) * 10 * r)], 'system'),
+  })),
 
   // ===================================================================
   // V4 · CACERÍA DE LA FACCIÓN RIVAL (hordas → súbditos → rival)
@@ -1132,7 +1440,7 @@ export const EVENTS: EventDef[] = [
         { label: 'Seguir cada uno su camino', run: () => { n.met++; n.defeated = true; return ['Os dais la mano.', reward(g, 'stats', 3)]; } },
       ];
       if (n.trust < 0) return [
-        { label: 'Luchar', tone: 'bad', run: () => { n.met++; fight(g, 'nem_final', [{ def: '', level: lvl(g) + 3, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, hunter: { cls: n.cls, aff: n.aff } }], { names: [n.name] }); return []; } },
+        { label: 'Luchar', tone: 'bad', run: () => { n.met++; fight(g, 'nem_final', [{ def: '', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true, hunter: { cls: n.cls, aff: n.aff } }], { names: [n.name] }); return []; } },
         { label: 'Pagarle para que se vaya', enabled: () => g.p.gold >= 300, run: () => { n.met++; n.defeated = true; g.p.gold -= 300; return ['Coge el dinero y desaparece. Algo te dice que no será la última vez que oigas su nombre.']; } },
       ];
       return [{ label: 'Despedirse', run: () => { n.met++; n.defeated = true; return ['Buena suerte.']; } }];
@@ -1243,7 +1551,7 @@ export const EVENTS: EventDef[] = [
     id: 'd_baruka', context: 'dungeon', title: 'Baruka', weight: 8, once: true,
     condition: (g) => !!g.flag('baruka') && g.run.dungeon?.kind === 'rojo',
     text: ['El jefe de los elfos de las nieves salta desde un árbol. Su daga brilla con escarcha.', '«Humano. Has matado a mis hermanos. Tu sangre teñirá la nieve.»'],
-    choices: [{ label: 'Luchar contra Baruka', tone: 'epic', run: (g) => { fight(g, 'd_baruka', [{ def: 'elfo_hielo', level: lvl(g) + 3, rank: g.p.rank, boss: true, name: 'Baruka' }, { def: 'elfo_hielo', level: lvl(g), rank: g.p.rank, minion: true }]); return []; } }],
+    choices: [{ label: 'Luchar contra Baruka', tone: 'epic', run: (g) => { fight(g, 'd_baruka', [{ def: 'elfo_hielo', level: lvl(g) + 4, rank: g.p.rank, boss: true, story: true, name: 'Baruka' }, { def: 'elfo_hielo', level: lvl(g), rank: g.p.rank, minion: true }]); return []; } }],
     onWin: (g) => { g.giveUniqueReward('daga_baruka'); g.say('BARUKA', ['Baruka cae sobre la nieve. Su daga es tuya.'], 'epic'); },
   },
   {
@@ -1284,7 +1592,7 @@ export const EVENTS: EventDef[] = [
     condition: (g) => !!g.flag('itarim'),
     text: ['La sala se llena de estrellas. Una figura sin rostro desciende del techo.', '«Has bebido de nosotros. Ahora nos perteneces… o demuéstranos que no.»'],
     choices: [
-      { label: 'Luchar', tone: 'epic', run: (g) => { fight(g, 'd_itarim', [{ def: 'heraldo_itarim', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true }, { def: 'engendro_estelar', level: lvl(g), rank: g.p.rank, minion: true }]); return []; } },
+      { label: 'Luchar', tone: 'epic', run: (g) => { fight(g, 'd_itarim', [{ def: 'heraldo_itarim', level: lvl(g) + 4, rank: rankAt(rankIndex(g.p.rank) + 1), boss: true, story: true }, { def: 'engendro_estelar', level: lvl(g), rank: g.p.rank, minion: true }]); return []; } },
       { label: 'Aceptar su regalo', tone: 'bad', run: (g) => { g.giveUniqueReward('corona_estelar'); g.p.stardust = (g.p.stardust ?? 0) + 1; return ['Una corona de luz se posa en tu frente. Te sientes invencible. Duele.']; } },
     ],
     onWin: (g) => { g.p.stardust = Math.max(0, (g.p.stardust ?? 0) - 2); g.resonance(20); g.say('ITARIM', ['El heraldo se deshace en polvo. Parte de la corrupción abandona tu cuerpo.', 'Polvo estelar −2.', reward(g, 'item', 3)], 'epic'); },
@@ -1294,7 +1602,7 @@ export const EVENTS: EventDef[] = [
   // V4 · VIAJES
   // ===================================================================
   {
-    id: 'tr_eeuu', context: 'system', title: 'Nueva York',
+    id: 'tr_eeuu', context: 'system', title: 'Nueva York', character: 'thomas-andre',
     text: ['Thomas Andre te recibe en la sede del gremio Scavenger con un apretón de manos que casi te rompe los dedos.', '«Así que tú eres el coreano del que habla todo el mundo. Demuéstralo.»'],
     choices: [
       { label: 'Entrenar con el Scavenger', run: (g) => { g.addStats({ fue: 2, vit: 2 }); return ['Entrenas con la élite de Estados Unidos.', '+2 FUE, +2 VIT']; } },
@@ -1306,7 +1614,7 @@ export const EVENTS: EventDef[] = [
     onWin: (g) => { g.giveUniqueReward('escudo_scavenger'); g.say('SCAVENGER', ['Thomas Andre aplaude. «Vale. Ahora sí.» Te regala la insignia del gremio.'], 'epic'); },
   },
   {
-    id: 'tr_china', context: 'system', title: 'Pekín',
+    id: 'tr_china', context: 'system', title: 'Pekín', character: 'liu-zhigang',
     text: ['Liu Zhigang te espera en lo alto de la Gran Muralla. Su espada no hace ruido al salir de la vaina.', '«Muéstrame tu esgrima.»'],
     choices: [
       { label: 'Combatir con él (amistoso)', tone: 'epic', run: (g) => { fight(g, 'tr_china_duelo', [{ def: '', level: lvl(g) + 6, rank: 'S', boss: true, hunter: { cls: 'guerrero', aff: 'viento' } }], { names: ['Liu Zhigang'], nonLethal: true }); return []; } },
@@ -1343,7 +1651,7 @@ export const EVENTS: EventDef[] = [
     onWin: (g) => { g.giveUniqueReward('sello_orden'); g.say('LA ORDEN', ['Élodie te entrega el sello de la Orden. «Siempre serás bienvenido en París.»'], 'epic'); },
   },
   {
-    id: 'tr_jeju', context: 'system', title: 'La incursión de Jeju',
+    id: 'tr_jeju', context: 'system', title: 'La incursión de Jeju', character: 'choi-jong-in',
     text: ['Decenas de cazadores de rango S esperan en el muelle. La isla, al fondo, está cubierta de nidos.', 'Choi Jong-In repasa el plan: «Primero las obreras. Luego, la reina.»'],
     choices: [
       { label: 'Ir en primera línea', tone: 'epic', run: (g) => { fight(g, 'tr_jeju_frente', [{ def: 'hormiga_alada', level: lvl(g) + 3, rank: g.p.rank, elite: true }, { def: 'hormiga', level: lvl(g) + 2, rank: g.p.rank }, { def: 'hormiga', level: lvl(g) + 2, rank: g.p.rank }]); return []; } },

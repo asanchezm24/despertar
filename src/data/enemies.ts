@@ -286,4 +286,40 @@ export const SUMMONS: Record<string, SummonDef> = {
   sombra_caballero: { id: 'sombra_caballero', name: 'Caballero de sombra', icon: '🗡️', hp: 0.55, atk: 0.8, turns: 99, tags: ['sombra'] },
   sombra_caballero_rojo: { id: 'sombra_caballero_rojo', name: 'Igris', icon: '⚔️', hp: 0.8, atk: 1.1, turns: 99, tags: ['sombra'] },
   sombra_hormiga: { id: 'sombra_hormiga', name: 'Beru', icon: '🐜', hp: 0.9, atk: 1.3, turns: 99, tags: ['sombra'] },
+  demonio_legion: { id: 'demonio_legion', name: 'Demonio de la legión', icon: '😈', hp: 0.35, atk: 0.65, turns: 5, tags: ['fuego'], count: 2 },
+  sombra_lobo: { id: 'sombra_lobo', name: 'Lobo de sombra', icon: '🐺', hp: 0.4, atk: 0.65, turns: 99, tags: ['sombra', 'bestia'] },
+  sombra_tusk: { id: 'sombra_tusk', name: 'Tusk', icon: '🔮', hp: 0.5, atk: 0.9, turns: 99, tags: ['sombra', 'magico'] },
+  sombra_kaisel: { id: 'sombra_kaisel', name: 'Kaisel', icon: '🐉', hp: 0.75, atk: 1.15, turns: 99, tags: ['sombra', 'viento'] },
+  sombra_jima: { id: 'sombra_jima', name: 'Jima', icon: '🐍', hp: 0.6, atk: 0.8, turns: 99, tags: ['sombra', 'agua'], healer: 0.3 },
+  sombra_insecto: { id: 'sombra_insecto', name: 'Soldado hormiga', icon: '🪲', hp: 0.45, atk: 0.7, turns: 99, tags: ['sombra', 'insecto'] },
 };
+
+/** Rangos de las sombras (como Igris y Beru en la obra): suben con las victorias. */
+export const SHADOW_RANKS = [
+  { name: 'Soldado', xp: 0 },
+  { name: 'Élite', xp: 4 },
+  { name: 'Caballero', xp: 12 },
+  { name: 'General', xp: 25 },
+  { name: 'Mariscal', xp: 45 },
+];
+
+export function shadowRank(xp: number): number {
+  let r = 0;
+  for (let i = 0; i < SHADOW_RANKS.length; i++) if (xp >= SHADOW_RANKS[i].xp) r = i;
+  return r;
+}
+
+/** Sombra que se puede extraer de un enemigo (las que no tienen una propia, según su tipo). */
+export function shadowFor(defId: string): string | null {
+  const d = enemyDef(defId);
+  if (!d) return null;
+  if (d.shadow) return d.shadow;
+  if (/chaman/.test(d.id)) return 'sombra_tusk';
+  if (/wyvern|dragon|grifo/.test(d.id)) return 'sombra_kaisel';
+  if (/naga|ninfa/.test(d.id)) return 'sombra_jima';
+  if (/hormiga|insecto|arana|cienpies/.test(d.id) || d.tags.includes('insecto')) return 'sombra_insecto';
+  if (/lobo|sabueso|bestia/.test(d.id) || d.tags.includes('bestia')) return 'sombra_lobo';
+  if (d.tags.includes('nomuerto')) return 'sombra_esqueleto';
+  if (d.tags.includes('humanoide')) return 'sombra_orco';
+  return 'sombra_esqueleto';
+}

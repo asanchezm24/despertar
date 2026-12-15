@@ -67,19 +67,24 @@ export function derived(p: Player): Derived {
 
   let maxHp = (60 + s.vit * 9 + p.level * 6) * (1 + extra(p, 'vida') / 100);
   if (cls?.passive === 'aguante') maxHp *= 1.15;
+  if (cls?.passive === 'coloso') maxHp *= 1.3;
+  const bl = p.blessings ?? [];
+  if (bl.includes('b_baek_bestia')) maxHp *= 1.1;
+  if (bl.includes('w_cristal')) maxHp *= 0.7;
+  if (bl.includes('d_gremio_cazadores')) maxHp *= 1.1;
   if (p.primaryAffinity === 'viento') maxHp *= 0.9; // poca vida
   if (p.primaryAffinity === 'tierra') maxHp *= 1.08;
   maxHp *= 1 - Math.min(0.4, (p.stardust ?? 0) * 0.05); // el polvo estelar consume el cuerpo
   const defMul = p.primaryAffinity === 'fuego' ? 0.85 : 1; // el fuego no se defiende
-  const maxMp = (24 + s.int * 3 + p.level * 2) * (1 + extra(p, 'mana') / 100);
+  const maxMp = (24 + s.int * 3 + p.level * 2) * (1 + extra(p, 'mana') / 100) * (bl.includes('b_choi_mana') ? 1.15 : 1) * ((p.traits ?? []).includes('agotado') ? 0.85 : 1);
   return {
     maxHp: Math.round(maxHp * avatar),
     maxMp: Math.round(maxMp),
     atk: Math.round((s.fue * 2 + s.agi * 0.5 + wAtk) * awakened * avatar),
     mag: Math.round((s.int * 2 + s.per * 0.5 + wMag) * awakened * avatar),
     def: Math.round((s.vit * 0.7 + s.fue * 0.2 + wDef) * avatar * defMul),
-    crit: Math.min(80, 5 + s.agi * 0.35 + s.per * 0.25 + extra(p, 'crit') + (cls?.passive === 'letal' ? 10 : 0) + (p.primaryAffinity === 'rayo' ? 10 : 0) + weaponCrit(p)),
-    evasion: Math.min(45, 2 + s.agi * 0.3 + extra(p, 'evasion') + (p.primaryAffinity === 'viento' ? 8 : 0) + (perkIds(s).has('reflejos') ? 5 : 0)),
+    crit: Math.min(80, 5 + s.agi * 0.35 + s.per * 0.25 + extra(p, 'crit') + (cls?.passive === 'letal' || cls?.passive === 'colmillos' ? 10 : 0) + (p.primaryAffinity === 'rayo' ? 10 : 0) + weaponCrit(p) + (bl.includes('b_baek_garras') ? 8 : 0)),
+    evasion: Math.min(45, 2 + s.agi * 0.3 + extra(p, 'evasion') + (p.primaryAffinity === 'viento' ? 8 : 0) + (perkIds(s).has('reflejos') ? 5 : 0) + (bl.includes('b_cha_aroma') ? 8 : 0) - ((p.traits ?? []).includes('paranoia') ? 8 : 0)),
     agi: s.agi,
   };
 }

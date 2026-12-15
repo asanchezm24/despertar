@@ -153,3 +153,36 @@ Además, una **regla genérica**: dos ataques de la **misma afinidad con maestr�
 3. **Aguante de jefes (máx. 35 % por golpe)**: ¿te parece bien o prefieres que se pueda hacer un oneshot con una build perfecta, aunque sea muy difícil?
 4. **Parada con ritmo**: ¿la quieres (opcional, desactivable) o prefieres el combate por turnos puro?
 5. Del punto 2, ¿cuáles te gustan? (2.1 a 2.13)
+
+---
+
+## Respuestas y estado (v5 implementada)
+
+**Respuestas del usuario:** todo de golpe; se aprueba la propuesta entera **excepto la parada con ritmo** (el juego es por turnos puro). Además: bendiciones normales (un personaje te habla), mejorar los aliados sin hacer el juego fácil, poder llegar antes al Monarca de las Sombras (o al menos tener un indicio) y nuevas clases ocultas basadas en los rango S, los monarcas, los fragmentos e Itarim.
+
+| Punto | Estado |
+|---|---|
+| 1.1 Pantalla de combate de alto fijo | ✅ Enemigos, aliados, feed con scroll propio y controles; la página no se desplaza en móvil |
+| 1.2 Feed nuevo | ✅ Bloques por turno y bando, chips (crítico, eficaz, resiste, cae), resumen por turno, modo Resumido o Detallado y números flotantes |
+| 1.3 Equilibrio | ✅ Curva de vida desde el nivel 20, aguante de jefes por golpe, fases a 66 % y 33 %, presión de maná, jefes de historia ×1,5 y desglose de daño |
+| 1.4 Jeju y misiones especiales | ✅ 6 encargos según la reputación (Jeju, escuela, Kamish, escolta, Itarim y torneo) |
+| 1.5 Gremio y examen sin coste | ✅ Cuestan 0 días; si suspendes el examen, puedes repetirlo a los 3 días |
+| 1.6 Orden de los mensajes | ✅ El consejo y la clase recomendada salen dentro del cambio de clase |
+| 1.7 Pistas de fusión | ✅ «Resuena con…», brillo en el botón y tomos de técnicas en el gremio |
+| 1.8 Más fusiones | ✅ 24 recetas nuevas (misma afinidad, cruzadas, clase + afinidad) y el «Arte» de cada afinidad |
+| 2.1 Parada con ritmo | ❌ Descartada |
+| 2.2 Intención exacta | ✅ Daño aproximado contra ti («⚔ ~N», o «a todos») |
+| 2.3 Resolver combate | ✅ «⚡ Resolver» contra enemigos 3 o más niveles por debajo, sin jefes ni afijos |
+| 2.4–2.5 Sombras | ✅ «¡Levántate!» tras vencer a jefes y élites, y 5 rangos de sombra con experiencia. La marca del jugador llega antes (puerta del templo, días 2–14) |
+| 2.6 Forja | ✅ Núcleo + esencias → arma de tu afinidad con técnica propia |
+| 2.7 Bendiciones | ✅ 16 normales (8 personajes) y 6 dobles (una por run) |
+| 2.8 Relaciones | ✅ Se suben conociéndolos, en misiones y con ellos en el grupo; a 30 te bendicen y a 50 llega la doble |
+| 2.9 Pacto de castigo | ✅ 10 modificadores con calor; ganar sube el calor permitido |
+| 2.10 Semanal | ✅ 6 reglas, la misma semilla toda la semana y récord |
+| 2.11 Logros | ✅ 10 logros; cada uno desbloquea una insignia de inicio |
+| 2.12 Fin de run | ✅ Cronología, daño por habilidad, logros, bendiciones y pacto |
+| 2.13 Estrés | ✅ Crisis (4 rasgos negativos) o virtudes (2), 6 días; se baja descansando en casa |
+| Aliados | ✅ Caen «heridos graves» (3 días de baja) en vez de morir; el riesgo de morir sube con cada caída. Hospital, pociones para compañeros, posturas (equilibrado, agresivo, defensivo y apoyo) y subida de nivel con el jugador |
+| Clases ocultas nuevas | ✅ Llamas Blancas (Baran), Frío Eterno, Colmillos (Rakan), Plaga (Querehsha), Fragmento de Luz, Estelar (Itarim) y Coloso (Thomas Andre): cada una con pista, misión oculta y sacrificio |
+
+**Simulación del bot (120 runs):** gana un 27 % y ninguna se queda atascada.

@@ -7,6 +7,7 @@ import { CLASSES } from '../../data/classes';
 import { AFFINITIES, awakeningFor } from '../../data/affinities';
 import { SYNERGY_BY_ID } from '../../data/synergies';
 import { FUSION_BY_ID } from '../../data/fusions';
+import { SUMMONS } from '../../data/enemies';
 import { masteryPath } from '../../data/mastery';
 import { CHARACTERS } from '../../data/characters';
 import type { Game } from '../../core/game';
@@ -135,7 +136,7 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
       const actions = scene.options.map((id) => {
         const c = CLASSES[id];
         return {
-          label: `${c.icon} ${c.name}`,
+          label: `${c.icon} ${c.name}${scene.recommended?.includes(id) ? ' ★ Recomendada' : ''}`,
           hint: `${c.desc} ${c.passiveText ?? ''}`,
           onSelect: () => app.act((gg) => {
             gg.popScene();
@@ -164,7 +165,7 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
           title: 'MISIÓN DE CAMBIO DE CLASE',
           lines: scene.fusion
             ? ['Has alcanzado el nivel 10.', '⚠ ERROR: varios caminos se superponen. Se ha detectado una clase desconocida.']
-            : ['Has alcanzado el nivel 10.', 'Según tu camino, puedes elegir entre estas clases:'],
+            : ['Has alcanzado el nivel 10.', ...(scene.advice ? [`[CONSEJO] ${scene.advice}`, scene.recommended?.length ? '★ marca las clases que cubren esa carencia.' : 'Ninguna opción cubre del todo esa carencia: elige con cuidado.'] : []), 'Según tu camino, puedes elegir entre estas clases:'],
           typeSpeed: speed,
           actions,
         }),
@@ -203,6 +204,31 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
       );
     }
 
+    case 'extract': {
+      const sm = SUMMONS[scene.shadow];
+      const owned = g.p.shadows.includes(scene.shadow);
+      const done = scene.last === 'ok' || scene.tries <= 0;
+      const lines = [
+        `El cadáver de ${scene.name} aún conserva su maná.`,
+        owned ? `Ya tienes a ${sm?.name}: si lo consigues, su sombra se fortalece.` : `Sombra: ${sm?.icon ?? ''} ${sm?.name ?? scene.shadow}.`,
+        `Probabilidad: ${Math.round(scene.chance * 100)} % · intentos: ${scene.tries}`,
+      ];
+      if (scene.last === 'ok') lines.push(owned ? '✦ La sombra se funde con la tuya: +5 de experiencia.' : `✦ «Levántate». ${sm?.name} se une a tu ejército.`);
+      else if (scene.last === 'fail') lines.push(scene.tries > 0 ? '✖ La sombra se resiste. Inténtalo otra vez.' : '✖ La sombra se disipa.');
+      return h('main', { class: 'screen' },
+        systemWindow({
+          title: '¡LEVÁNTATE!',
+          lines,
+          typeSpeed: 0,
+          actions: done
+            ? [{ label: 'Continuar', onSelect: () => app.act((gg) => gg.popScene()) }]
+            : [
+              { label: '🌑 ¡Levántate!', onSelect: () => { sfx.epic(); haptic('heavy'); app.act((gg) => gg.tryExtract()); } },
+              { label: 'Dejarlo', variant: 'ghost' as const, onSelect: () => app.act((gg) => gg.popScene()) },
+            ],
+        }));
+    }
+
     case 'branch': {
       const sk = SKILLS[scene.skill];
       const path = masteryPath(scene.skill);
@@ -224,7 +250,9 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
     }
 
     case 'fusion': {
+      if (!FUSION_BY_ID[scene.recipe]) g.availableFusions();
       const f = FUSION_BY_ID[scene.recipe];
+      if (!f) { queueMicrotask(() => app.act((gg) => gg.popScene())); return h('main', { class: 'screen' }); }
       const res = SKILLS[f.result];
       sfx.epic();
       haptic('medium');

@@ -72,6 +72,8 @@ export function smithScreen(app: App, g: Game): HTMLElement {
     head(app, '⚒️ Herrería', g),
     h('p', { class: 'note' }, `Materiales: ${mats}`),
     sm ? h('p', { class: 'note' }, sm.bonus > 0 && !sm.scam ? '🔥 Hoy el herrero está inspirado (+10 % de éxito).' : 'El herrero trabaja con calma.') : h('p', { class: 'note' }, 'Un herrero viejo te mira de arriba abajo.'),
+    panel('🔥 Forja', h('p', { class: 'note' }, `Funde un núcleo de jefe en un arma nueva de tu afinidad con una técnica propia (se usa en combate mientras la lleves).`),
+      btn('Forjar arma', () => { let m = ''; app.act((gg) => { m = gg.forge(); markUsed(gg, 'smith'); }); result(m); }, { hint: `🪙${g.forgeCost().gold} · ${g.forgeCost().mats.map(([m, n]) => `${MATERIALS[m].icon}×${n}`).join(' ')}`, disabled: g.p.gold < g.forgeCost().gold || g.forgeCost().mats.some(([m, n]) => g.countItem(m) < n) })),
     detail ?? panel('Elige un objeto', ...(all.length ? all.map((e) => itemRow(e, { onClick: () => { smithSel = e.uid; fuseSel = null; sfx.click(); app.render(); } })) : [h('p', { class: 'note' }, 'No tienes equipo.')])),
   );
 }

@@ -21,6 +21,8 @@ export function defaultMeta(): Meta {
     weak: {},
     echoes: [],
     daily: null,
+    weekly: null,
+    achievements: [],
   };
 }
 

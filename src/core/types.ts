@@ -38,7 +38,8 @@ export type StatusId =
   | 'provocar'
   | 'paralizado'
   | 'escarcha'
-  | 'reflejo';
+  | 'reflejo'
+  | 'inmune';
 
 export interface Status {
   id: StatusId;
@@ -73,6 +74,8 @@ export interface Equipment {
   value: number;
   /** Objeto único (de evento especial): id de UNIQUES. */
   unique?: string;
+  /** Técnica propia del arma (forja): se puede usar mientras esté equipada. */
+  skill?: string;
 }
 
 export type ExtraKey = 'crit' | 'evasion' | 'vida' | 'mana' | 'robo' | 'oro' | 'exp';
@@ -120,6 +123,8 @@ export interface Player {
   consumableSlots: number;
   /** Sombras extraídas (clase oculta). */
   shadows: string[];
+  /** Experiencia de cada sombra (rangos: soldado → mariscal). */
+  shadowXp?: Record<string, number>;
   /** Usos de cada ataque en esta run (maestría y evolución). */
   skillUses?: Record<string, number>;
   /** Enemigos derrotados con cada tipo de arma (dominio de armas). */
@@ -130,6 +135,10 @@ export interface Player {
   stardust?: number;
   /** Bendición de la clase oculta tras sacrificar el despertar. */
   sacrifice?: string;
+  /** Bendiciones de personajes (ids de BLESSINGS). */
+  blessings?: string[];
+  /** Rasgos de estrés (Darkest Dungeon). */
+  traits?: string[];
 }
 
 export interface Companion {
@@ -147,7 +156,15 @@ export interface Companion {
   /** Días que se queda (personajes de la serie temporales). null = permanente. */
   daysLeft: number | null;
   wage: number;
+  /** Días de baja por herida grave (no combate). */
+  injured?: number;
+  /** Veces que ha caído en el portal actual (a la segunda puede morir). */
+  downs?: number;
+  /** Postura en combate. */
+  stance?: Stance;
 }
+
+export type Stance = 'equilibrado' | 'agresivo' | 'defensivo' | 'apoyo';
 
 // ===== Combate =====
 
@@ -195,6 +212,12 @@ export interface Combatant {
   hunter?: { cls: BaseClassId; aff: AffinityId };
   /** Esbirro invocado durante el combate. */
   minion?: boolean;
+  /** Aguante: % máximo de su vida que puede perder por turno (jefes y élites). */
+  tough?: number;
+  /** Fase del jefe (1–3). */
+  phase?: number;
+  /** Jefe de historia (rival, súbditos, Itarim). */
+  story?: boolean;
 }
 
 export interface CombatState {
@@ -223,6 +246,14 @@ export interface CombatState {
   kitUsed?: string[];
   /** Pociones usadas en este combate (límite). */
   potions?: number;
+  /** Daño recibido por cada enemigo en el turno actual (aguante). */
+  turnDmg?: Record<string, number>;
+  /** Daño por habilidad (desglose al final). */
+  dmgBy?: Record<string, number>;
+  /** Mayor golpe del combate. */
+  bestHit?: { skill: string; dmg: number; tags: string[] };
+  /** Presión de maná: rangos de diferencia con el portal. */
+  pressure?: number;
 }
 
 export type CombatContext =
@@ -270,10 +301,11 @@ export type Scene =
   | { type: 'levelup'; level: number; options: string[]; title?: string; grant?: boolean }
   | { type: 'branch'; skill: string }
   | { type: 'fusion'; recipe: string }
-  | { type: 'classChange'; options: string[]; fusion?: string }
+  | { type: 'classChange'; options: string[]; fusion?: string; recommended?: string[]; advice?: string }
   | { type: 'loot'; title: string; items: Item[] }
   | { type: 'awakening'; affinity: AffinityId; faction: Faction; mega: boolean }
-  | { type: 'synergy'; id: string };
+  | { type: 'synergy'; id: string }
+  | { type: 'extract'; def: string; name: string; shadow: string; tries: number; chance: number; last?: 'ok' | 'fail' };
 
 // ===== Día =====
 
@@ -357,6 +389,19 @@ export interface RunState {
   uniques?: string[];
   /** Compañeros que solo vienen a este portal. */
   portalAllies?: string[];
+  /** Logros conseguidos en esta run. */
+  achNew?: string[];
+  /** Relación con los personajes (0–100). */
+  bonds?: Record<string, number>;
+  /** Estrés del cazador (0–100). */
+  stress?: number;
+  /** Pacto de castigo (modificadores elegidos). */
+  pact?: string[];
+  /** Desafío semanal (id de regla + semana). */
+  weekly?: { week: string; rule: string };
+  /** Cronología de la run y estadísticas para el final. */
+  timeline?: { day: number; text: string }[];
+  stats?: { dmgBy: Record<string, number>; worst?: { name: string; dmg: number }; startedAt: number };
 }
 
 export interface Contract {
@@ -450,4 +495,8 @@ export interface Meta {
   echoes: Echo[];
   /** Mejor resultado del desafío diario. */
   daily: { date: string; result: 'win' | 'lose'; day: number; level: number } | null;
+  /** Mejor resultado del desafío semanal. */
+  weekly?: { week: string; result: 'win' | 'lose'; day: number; level: number } | null;
+  /** Logros conseguidos (ids de ACHIEVEMENTS). */
+  achievements?: string[];
 }

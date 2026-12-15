@@ -88,6 +88,10 @@ function step(g: Game, rng: Rng, tower: boolean): void {
         }
         return;
       }
+      case 'extract':
+        if (scene.tries > 0 && scene.last !== 'ok') g.tryExtract();
+        else g.popScene();
+        return;
       case 'branch':
         g.popScene();
         g.chooseBranch(scene.skill, rng.chance(0.5) ? 0 : 1);
@@ -110,9 +114,20 @@ function step(g: Game, rng: Rng, tower: boolean): void {
       finishCombat(g);
       return;
     }
+    botCombatTurn(g, rng);
+    return;
+  }
+  stepRest(g, rng);
+}
+
+/** Un turno de combate jugado por el bot (también lo usa «⚡ Resolver»). */
+export function botCombatTurn(g: Game, rng: Rng): void {
+  const r = g.run;
+  if (!r.combat || r.combat.finished) return;
+  {
     const d = g.d;
     const pl = r.combat.allies[0];
-    const usable = g.p.skills.filter((s) => skillUsable(g, s).ok && SKILLS[s]);
+    const usable = g.combatSkills().filter((s) => skillUsable(g, s).ok && SKILLS[s]);
     if (pl.hp < d.maxHp * 0.45) {
       const healSk = usable.find((s) => SKILLS[s].heal);
       if (healSk) {
@@ -158,8 +173,11 @@ function step(g: Game, rng: Rng, tower: boolean): void {
     }
     const boost = (r.combat.impulse ?? 0) >= 3 || ((r.combat.impulse ?? 0) >= 1 && r.combat.enemies.some((e) => e.boss && e.hp > 0));
     playerAct(g, { type: 'skill', id: rng.chance(0.9) ? best : rng.pick(usable), target: tgt?.uid, boost });
-    return;
   }
+}
+
+function stepRest(g: Game, rng: Rng): void {
+  const r = g.run;
   if (r.phase === 'dungeon' && r.dungeon) {
     if (g.p.hp < g.d.maxHp * 0.25 && g.canRetreat()) {
       g.exitDungeon(false, 'Te retiras.');
@@ -205,7 +223,11 @@ function step(g: Game, rng: Rng, tower: boolean): void {
     const final = opts.find((o) => o.action === 'final');
     // Portales: evita los que van contra su afinidad si hay alternativa.
     const portals = opts.filter((o) => o.action === 'portal');
-    const goodPortal = portals.find((o) => !o.desc.includes('⚠')) ?? portals[0];
+    // Prefiere portales de su rango (no por encima) y que no vayan contra su afinidad.
+    const myRank = g.portalBaseRank();
+    const ok = portals.filter((o) => { const m = o.label.match(/rango ([EDCBAS])/); return !m || 'EDCBAS'.indexOf(m[1]) <= myRank; });
+    const pool = ok.length ? ok : portals;
+    const goodPortal = pool.find((o) => !o.desc.includes('⚠')) ?? pool[0];
     const ret = opts.find((o) => o.action === 'return');
     if (final) pick = final;
     else if (hpLow && home) pick = home;

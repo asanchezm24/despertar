@@ -7,7 +7,10 @@ import { PORTRAIT_COUNT, playerPortrait, btn, panel } from '../components';
 import { AFFINITIES, AFFINITY_IDS } from '../../data/affinities';
 import { IDENTITY } from '../../data/elements';
 import { TEST_QUESTIONS, TEST_LENGTH, type TestAnswer, type TestQuestion } from '../../data/test-questions';
-import { THREATS, Game, RELICS } from '../../core/game';
+import { Game, RELICS } from '../../core/game';
+import { PACT, pactHeat, pactLevel } from '../../data/pact';
+import { weekId, weeklyRule } from '../../data/weekly';
+import { ACH_BY_ID } from '../../data/achievements';
 import { legacy } from '../../core/meta';
 import { Rng } from '../../core/rng';
 import { STAT_KEYS, type AffinityId } from '../../core/types';
@@ -27,7 +30,10 @@ interface Draft {
   questions: TestQuestion[];
   answers: TestAnswer[];
   threat: number;
+  pact: string[];
+  insignia: string | null;
   daily: boolean;
+  weekly: boolean;
   game?: Game;
 }
 
@@ -46,7 +52,10 @@ function newDraft(): Draft {
     questions: rng.sample(TEST_QUESTIONS, TEST_LENGTH).map((q) => ({ ...q, answers: rng.shuffle(q.answers) })),
     answers: [],
     threat: 0,
+    pact: [],
+    insignia: null,
     daily: false,
+    weekly: false,
   };
 }
 
@@ -120,15 +129,34 @@ export function creationScreen(app: App): HTMLElement {
       extra.push(panel('Legado: reliquia inicial', rl));
     }
     if (app.meta.threatMax > 0) {
-      const tr = h('div', { class: 'chip-row' });
-      for (let i = 0; i <= app.meta.threatMax; i++) {
-        tr.append(h('button', { class: `chip${d.threat === i ? ' selected' : ''}`, title: THREATS[i].desc, onclick: () => { d.threat = i; rerender(); } }, i === 0 ? 'Normal' : `☠ ${i}`));
-      }
-      extra.push(panel('Grado de Amenaza', tr, h('p', { class: 'note' }, d.threat ? THREATS.slice(1, d.threat + 1).map((t) => t.desc).join(' ') : 'Sin modificadores. Gana una run para desbloquear la siguiente Amenaza.')));
+      const heat = pactHeat(d.pact);
+      const rows = PACT.map((pd) => {
+        const lv = pactLevel(d.pact, pd.id);
+        const set = (n: number) => { d.pact = d.pact.filter((x) => x.split(':')[0] !== pd.id); if (n > 0) d.pact.push(`${pd.id}:${n}`); rerender(); };
+        const canUp = lv < pd.ranks.length && heat + pd.heat <= app.meta.threatMax;
+        return h('div', { class: 'pact-row' },
+          h('div', {}, h('strong', {}, `${pd.name} ${'●'.repeat(lv)}${'○'.repeat(pd.ranks.length - lv)}`), h('div', { class: 'note' }, lv ? pd.ranks[lv - 1] : pd.ranks[0]), h('div', { class: 'note' }, `🔥 ${pd.heat} por rango`)),
+          h('div', { class: 'chip-row' },
+            h('button', { class: 'mini-btn', disabled: !lv, onclick: () => set(lv - 1) }, '−'),
+            h('button', { class: 'mini-btn', disabled: !canUp, onclick: () => set(lv + 1) }, '+')));
+      });
+      extra.push(panel(`Pacto de castigo · 🔥 ${heat}/${app.meta.threatMax}`, h('p', { class: 'note' }, 'Elige qué castigos aceptas. Más calor, más recompensa (oro y puntuación). Gana con el calor máximo para poder firmar pactos más duros.'), ...rows));
     }
+    const ach = (app.meta.achievements ?? []).filter((id) => ACH_BY_ID[id]);
+    if (ach.length) {
+      const row = h('div', { class: 'list' });
+      for (const id of ach) row.append(btn(ACH_BY_ID[id].insignia, () => { d.insignia = d.insignia === id ? null : id; rerender(); }, { variant: d.insignia === id ? 'primary' : 'ghost', hint: ACH_BY_ID[id].insigniaDesc }));
+      extra.push(panel('🏅 Insignia (una por run)', row));
+    }
+    const wk = weekId();
+    const wr = weeklyRule(wk);
+    const wbest = app.meta.weekly && app.meta.weekly.week === wk ? ` · tu mejor: ${app.meta.weekly.result === 'win' ? 'victoria' : `día ${app.meta.weekly.day}`}` : '';
+    extra.push(panel('Desafío semanal', h('div', { class: 'chip-row' },
+      h('button', { class: `chip${d.weekly ? ' selected' : ''}`, onclick: () => { d.weekly = !d.weekly; if (d.weekly) d.daily = false; rerender(); } }, d.weekly ? `🗓 Activado (${wk})` : `🗓 ${wr.name}`)),
+      h('p', { class: 'note' }, `${wr.desc} Misma semilla para todos esta semana${wbest}.`)));
     const best = app.meta.daily && app.meta.daily.date === today() ? ` · tu mejor hoy: ${app.meta.daily.result === 'win' ? 'victoria' : `día ${app.meta.daily.day}`}` : '';
     extra.push(panel('Desafío diario', h('div', { class: 'chip-row' },
-      h('button', { class: `chip${d.daily ? ' selected' : ''}`, onclick: () => { d.daily = !d.daily; rerender(); } }, d.daily ? `📅 Activado (${today()})` : '📅 Jugar el desafío de hoy')),
+      h('button', { class: `chip${d.daily ? ' selected' : ''}`, onclick: () => { d.daily = !d.daily; if (d.daily) d.weekly = false; rerender(); } }, d.daily ? `📅 Activado (${today()})` : '📅 Jugar el desafío de hoy')),
       h('p', { class: 'note' }, `Misma semilla para todos hoy: mismos portales y eventos${best}.`)));
     return h(
       'main',
@@ -170,8 +198,10 @@ export function creationScreen(app: App): HTMLElement {
                 answers: d.answers,
                 secondAffinity: d.second ?? undefined,
                 relic: d.relic ?? undefined,
-                threat: d.threat,
+                pact: d.pact,
+                insignia: d.insignia ?? undefined,
                 daily: d.daily ? today() : undefined,
+                weekly: d.weekly ? weekId() : undefined,
               });
               d.step = 'result';
               sfx.epic();

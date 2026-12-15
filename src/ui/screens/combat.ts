@@ -6,7 +6,7 @@ import { AFFINITIES } from '../../data/affinities';
 import { AFFIXES } from '../../data/enemies';
 import { skillElement, weaknessesOf } from '../../data/elements';
 import { masteryPath } from '../../data/mastery';
-import { FUSIONS } from '../../data/fusions';
+import { FUSIONS, RESONANCE_WORD } from '../../data/fusions';
 import { SKILLS } from '../../data/skills';
 import { CONSUMABLES } from '../../data/items';
 import type { Game } from '../../core/game';
@@ -16,11 +16,32 @@ import { sfx } from '../audio';
 import { haptic } from '../haptics';
 import { ENEMY_IMAGES, SUMMON_IMAGES, artUrl } from '../../data/art';
 import { enemyArt, enemyArtId, hasEnemyArt } from '../enemy-art';
+import { combatFeed } from '../feed';
+import { botCombatTurn } from '../../core/autoplay';
+
+/** «⚡ Resolver»: solo contra enemigos claramente inferiores (sin jefes ni élites). */
+function easyFight(g: Game): boolean {
+  const c = g.run.combat;
+  if (!c || c.finished) return false;
+  const alive = c.enemies.filter((e) => e.hp > 0);
+  const pl = c.allies.find((a) => a.role === 'player');
+  return alive.length > 0 && !!pl && pl.hp > pl.maxHp * 0.5 && alive.every((e) => !e.boss && !e.affixes?.length && e.level <= g.p.level - 3);
+}
 
 let target: string | null = null;
 let tab: 'skills' | 'items' = 'skills';
 let info: string | null = null;
 let boostOn = false;
+/** Vida anterior de cada combatiente: para los números flotantes. */
+let prevHp = new Map<string, number>();
+let prevCombat: unknown = null;
+
+function floatNum(uid: string, hp: number): HTMLElement | null {
+  const before = prevHp.get(uid);
+  if (before === undefined || before === hp) return null;
+  const d = hp - before;
+  return h('span', { class: `float-num ${d < 0 ? 'dmg' : 'heal'}` }, d < 0 ? `−${-d}` : `+${d}`);
+}
 
 /** Nombres visibles de las etiquetas internas. */
 const TAG_LABEL: Record<string, string> = {
@@ -52,6 +73,7 @@ function skillInfo(g: Game, id: string, targetUid: string | null): HTMLElement {
     ...(id === 'atacar' ? [] : masteryLines(g, id, lvl)),
     EVOLUTIONS[id] ? `🧬 Evoluciona en «${SKILLS[EVOLUTIONS[id]].name}» con maestría 3.` : null,
     ...FUSIONS.filter((f) => (f.a === id || f.b === id) && g.meta.recipes.includes(f.id)).map((f) => `🧪 Receta conocida: con ${SKILLS[f.a === id ? f.b : f.a].name} → ${SKILLS[f.result].name}.`),
+    ...resonanceHints(g, id),
   ];
   return h('div', { class: 'skill-info' },
     h('div', { class: 'skill-info-head' }, h('strong', {}, s.name), h('button', { class: 'mini-btn', type: 'button', 'aria-label': 'Cerrar', onclick: () => { info = null; refresh(); } }, '✕')),
@@ -59,6 +81,25 @@ function skillInfo(g: Game, id: string, targetUid: string | null): HTMLElement {
 }
 
 let refresh: () => void = () => {};
+
+/** Pistas sutiles de fusión: «resuena con algo que arde». */
+function resonanceHints(g: Game, id: string): string[] {
+  if (skillMasteryLevel(skillUses(g, id)) < 1) return [];
+  const words = new Set<string>();
+  for (const f of FUSIONS) {
+    if ((f.a !== id && f.b !== id) || g.meta.recipes.includes(f.id)) continue;
+    const other = SKILLS[f.a === id ? f.b : f.a];
+    if (!other) continue;
+    const key = other.affinity ?? other.tags.find((t) => RESONANCE_WORD[t]);
+    if (key && RESONANCE_WORD[key]) words.add(RESONANCE_WORD[key]);
+  }
+  return [...words].slice(0, 2).map((w) => `🧪 Esta técnica resuena con ${w}…`);
+}
+
+/** ¿Tiene equipado un compañero de fusión? (brillo suave en el botón). */
+function resonates(g: Game, id: string): boolean {
+  return FUSIONS.some((f) => (f.a === id && g.p.skills.includes(f.b)) || (f.b === id && g.p.skills.includes(f.a)));
+}
 
 function masteryLines(g: Game, id: string, lvl: number): string[] {
   const p = masteryPath(id);
@@ -94,8 +135,9 @@ function enemyCard(g: Game, c: Combatant, selected: boolean, onPick: () => void)
     'button',
     { class: `enemy-card${selected ? ' selected' : ''}${dead ? ' dead' : ''}${c.boss ? ' boss' : ''}`, onclick: dead ? undefined : onPick, disabled: dead },
     c.role === 'enemy' && c.portrait !== '📦' && hasEnemyArt(enemyArtId(c.refId, c.art), c.art ?? c.refId)
-      ? enemyArt(enemyArtId(c.refId, c.art), c.tags, !!c.boss, c.boss ? 96 : 72, c.art ?? c.refId)
+      ? enemyArt(enemyArtId(c.refId, c.art), c.tags, !!c.boss, combat.enemies.length >= 4 ? 50 : c.boss ? 84 : 62, c.art ?? c.refId)
       : h('div', { class: 'enemy-icon' }, c.portrait ?? '👾'),
+    floatNum(c.uid, c.hp),
     selected && !dead ? h('div', { class: 'target-mark' }, '🎯 Objetivo') : null,
     h('div', { class: 'enemy-name' }, el ? h('span', { class: 'el-badge', style: `--aff:${el.color}`, title: el.name }, el.icon) : null, c.name, h('small', {}, ` Nv.${c.level}`)),
     c.affixes?.length ? h('div', { class: 'affixes' }, ...c.affixes.map((a) => h('span', { title: AFFIXES[a].desc }, `${AFFIXES[a].icon} ${AFFIXES[a].name}`))) : null,
@@ -119,6 +161,7 @@ function allyChip(g: Game, c: Combatant): HTMLElement {
   return h(
     'div',
     { class: `ally-chip ${c.role}${c.hp <= 0 ? ' dead' : ''}` },
+    floatNum(c.uid, c.hp),
     face,
     h('div', { class: 'ally-info' }, h('div', { class: 'ally-name' }, c.name), bar(c.hp, c.maxHp, 'hp'), statusIcons(c.statuses)),
   );
@@ -154,14 +197,19 @@ export function combatScreen(app: App, g: Game): HTMLElement {
       'main',
       { class: `screen combat-screen result-${c.finished}` },
       h('div', { class: 'combat-result' }, win ? 'VICTORIA' : c.finished === 'fled' ? 'HUIDA' : 'DERROTA'),
-      h('div', { class: 'combat-log full' }, ...c.log.slice(-10).map((l) => h('div', {}, l))),
+      c.bestHit || c.dmgBy ? h('div', { class: 'dmg-break' },
+        h('div', { class: 'dmg-break-title' }, '📊 Desglose de daño'),
+        ...Object.entries(c.dmgBy ?? {}).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([k, v]) => h('div', { class: 'dmg-row' }, h('span', {}, k), h('strong', {}, String(v)))),
+        c.bestHit ? h('div', { class: 'note' }, `Mayor golpe: ${c.bestHit.skill} · ${c.bestHit.dmg}${c.bestHit.tags.length ? ` (${c.bestHit.tags.join(', ')})` : ''}`) : null) : null,
+      combatFeed(c, () => app.render(), true),
       btn('Continuar', () => app.act((gg) => finishCombat(gg))),
     );
   }
 
   const enemies = h('div', { class: 'enemy-grid' }, ...c.enemies.map((e) => enemyCard(g, e, e.uid === target, () => { target = e.uid; sfx.click(); app.render(); })));
   const allies = h('div', { class: 'ally-row' }, ...c.allies.map((a) => allyChip(g, a)));
-  const log = h('div', { class: 'combat-log' }, ...c.log.slice(-7).map((l) => h('div', { class: l.startsWith('—') ? 'log-turn' : l.includes('✦') ? 'log-syn' : '' }, l)));
+  if (prevCombat !== c) { prevCombat = c; prevHp = new Map(); }
+  const log = combatFeed(c, () => app.render());
   const mp = h('div', { class: 'mp-line' }, bar(g.p.mp, g.d.maxMp, 'mp', `◆ Maná ${g.p.mp}/${g.d.maxMp}`));
 
   let actions: HTMLElement;
@@ -169,7 +217,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
     actions = h(
       'div',
       { class: 'skill-grid' },
-      ...g.p.skills.map((id) => {
+      ...g.combatSkills().map((id) => {
         const s = SKILLS[id];
         if (!s) return null;
         const u = skillUsable(g, id);
@@ -183,7 +231,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
           { class: 'skill-cell' },
           h(
             'button',
-            { class: `skill-btn${s.pool === 'awakening' ? ' awakening' : ''}${s.pool === 'fusion' ? ' fusion' : ''}${color ? ' aff' : ''}${info === id ? ' info-open' : ''}`, style: color ? `--aff:${color}` : undefined, disabled: !u.ok, onclick: () => { haptic('light'); info = null; act({ type: 'skill', id }); } },
+            { class: `skill-btn${s.pool === 'awakening' ? ' awakening' : ''}${s.pool === 'fusion' ? ' fusion' : ''}${resonates(g, id) ? ' resonates' : ''}${color ? ' aff' : ''}${info === id ? ' info-open' : ''}`, style: color ? `--aff:${color}` : undefined, disabled: !u.ok, onclick: () => { haptic('light'); info = null; act({ type: 'skill', id }); } },
             h('span', { class: 'skill-name' }, s.name, lvl ? h('small', { class: 'skill-lvl' }, ` ${'★'.repeat(lvl)}`) : null),
             h('span', { class: 'skill-meta' }, cd > 0 ? `⏳${cd}` : cost ? `◆${cost}` : 'libre'),
           ),
@@ -209,14 +257,14 @@ export function combatScreen(app: App, g: Game): HTMLElement {
 
   const ctxLabel = c.context.type === 'final' ? '☠ GRAN PORTAL' : c.context.type === 'exam' ? '⚖ EXAMEN' : c.context.type === 'tower' ? `🗼 PISO ${c.context.floor}` : c.context.type === 'punishment' ? '⚠ ZONA DE CASTIGO' : `⚔ TURNO ${c.turn}`;
 
-  return h(
+  const screen = h(
     'main',
     { class: 'screen screen-top combat-screen' },
     h('div', { class: 'combat-head' }, ctxLabel),
     enemies,
     alive.length > 1 ? h('p', { class: 'note target-hint' }, 'Toca un enemigo para elegir a quién atacas.') : null,
-    log,
     allies,
+    log,
     h('div', { class: 'combat-controls' },
     mp,
     h(
@@ -227,10 +275,13 @@ export function combatScreen(app: App, g: Game): HTMLElement {
       h('button', { class: boostOn ? 'active boost' : 'boost', disabled: !(c.impulse ?? 0), title: 'Gasta el Impulso acumulado en tu próximo ataque: +30 % por punto', onclick: () => { boostOn = !boostOn; app.render(); } }, `⚡ ${c.impulse ?? 0}/3`),
       h('button', { onclick: () => act({ type: 'defend' }) }, '🛡 Defender'),
       h('button', { disabled: !c.canFlee, onclick: () => act({ type: 'flee' }) }, '🏃 Huir'),
+      easyFight(g) ? h('button', { class: 'boost', title: 'Combate fácil: se resuelve solo con una IA prudente', onclick: () => { sfx.click(); app.act((gg) => { for (let i = 0; i < 40 && gg.run.combat && !gg.run.combat.finished; i++) botCombatTurn(gg, gg.rng); }); } }, '⚡ Resolver') : null,
     ),
     h('div', { class: 'combat-actions-scroll' },
       info && SKILLS[info] && tab === 'skills' ? skillInfo(g, info, target) : null,
       actions),
     ),
   );
+  prevHp = new Map([...c.enemies, ...c.allies].map((x) => [x.uid, x.hp]));
+  return screen;
 }

@@ -1,6 +1,6 @@
 // Combate por turnos. Opera sobre run.combat (serializable).
 
-import { AFFIXES, BOSSES, BOSS_KITS, ENEMIES, ENEMY_SKILLS, HUNTER_AFF_SKILL, HUNTER_ART, HUNTER_CLASS_SKILLS, SUMMONS, enemyDef, type EnemyDef } from '../data/enemies';
+import { AFFIXES, BOSSES, BOSS_KITS, ENEMIES, ENEMY_SKILLS, HUNTER_AFF_SKILL, HUNTER_ART, HUNTER_CLASS_SKILLS, SHADOW_RANKS, SUMMONS, enemyDef, shadowFor, shadowRank, type EnemyDef } from '../data/enemies';
 import { HOLY_BANE, IDENTITY, elementMul, elementMulVsPlayer, skillElement } from '../data/elements';
 import { THEME_BY_ID } from '../data/themes';
 import { activeMastery, sumMastery } from '../data/mastery';
@@ -41,6 +41,13 @@ export interface EnemySpec {
   minion?: boolean;
   /** Mecánicas de jefe forzadas (BOSS_KITS). */
   kit?: string;
+  /** Jefe de historia: más vida y aguante (nunca cae de un golpe). */
+  story?: boolean;
+}
+
+/** Curva de vida: a partir del nivel 18 crece más que lineal (rangos B, A y S son otra liga). */
+export function hpCurve(level: number): number {
+  return 1 + Math.max(0, level - 20) * 0.05;
 }
 
 /** Máximo de bono de daño aditivo del jugador (+100 % = ×2). */
@@ -72,12 +79,12 @@ const STATUS_NAMES: Record<StatusId, string> = {
   sangrado: 'sangrado', quemadura: 'quemadura', veneno: 'veneno', congelado: 'congelado', mojado: 'mojado',
   electrizado: 'electrizado', aturdido: 'aturdido', escudo: 'escudo', marca: 'marcado', debil: 'débil',
   fortalecido: 'fortalecido', regeneracion: 'regeneración', sigilo: 'sigilo', enraizado: 'enraizado', cegado: 'cegado', provocar: 'provocando',
-  paralizado: 'paralizado', escarcha: 'escarcha', reflejo: 'reflejo mágico',
+  paralizado: 'paralizado', escarcha: 'escarcha', reflejo: 'reflejo mágico', inmune: 'inmune',
 };
 export const STATUS_ICON: Record<StatusId, string> = {
   sangrado: '🩸', quemadura: '🔥', veneno: '☠️', congelado: '🧊', mojado: '💧', electrizado: '⚡', aturdido: '💫',
   escudo: '🛡️', marca: '🎯', debil: '⬇️', fortalecido: '⬆️', regeneracion: '💚', sigilo: '👤', enraizado: '🌿', cegado: '🌫️', provocar: '📣',
-  paralizado: '〰️', escarcha: '❄️', reflejo: '🪞',
+  paralizado: '〰️', escarcha: '❄️', reflejo: '🪞', inmune: '🔰',
 };
 export { STATUS_NAMES };
 
@@ -132,8 +139,8 @@ function buildEnemy(g: Game, spec: EnemySpec, _i: number): Combatant {
   const bossFlag0 = spec.boss || def.boss;
   const eliteMul = (spec.elite ? 1.5 : 1) * (spec.mul ?? 1) * (spec.minion ? 0.6 : 1) * HP_SCALE * (bossFlag0 && !spec.hunter ? 0.75 : 1);
   const bossFlag = spec.boss || def.boss;
-  const threat = g.run.threat ?? 0;
-  const threatMul = 1 + threat * 0.06;
+  const threat = g.pact('nivel');
+  const threatMul = 1 + g.pact('vida') * 0.12;
   const hs = spec.hunter ? HUNTER_STATS[spec.hunter.cls] : [1, 1, 1, 1];
   const c: Combatant = {
     uid: g.uid('e'),
@@ -143,7 +150,7 @@ function buildEnemy(g: Game, spec: EnemySpec, _i: number): Combatant {
     refId: def.id,
     level: L,
     hp: 0,
-    maxHp: Math.round(def.hp * hs[0] * (26.5 + 12 * L) * (1 + ri * 0.05) * eliteMul * threatMul),
+    maxHp: Math.round(def.hp * hs[0] * (26.5 + 12 * L) * (1 + ri * 0.05) * eliteMul * threatMul * hpCurve(L) * (spec.story ? 1.5 : 1)),
     atk: Math.round(def.atk * hs[1] * (5 + 2.2 * L) * (spec.elite ? 1.15 : 1) * Math.sqrt(spec.mul ?? 1) * (spec.minion ? 0.85 : 1) * (1 + threat * 0.04)),
     mag: 0,
     def: Math.round(def.def * hs[2] * (2 + 1.2 * L)),
@@ -172,6 +179,11 @@ function buildEnemy(g: Game, spec: EnemySpec, _i: number): Combatant {
     if (list.includes('veloz')) c.speed = Math.round(c.agi * 1.7);
   } else if (spec.elite && !spec.mimic) c.name = `${c.name} (élite)`;
   c.guard = c.guardMax;
+  // Aguante: ningún turno puede quitarles más de este % de vida.
+  if (spec.story) { c.tough = 0.25; c.story = true; }
+  else if (bossFlag && !spec.minion && (L >= 18 || g.run.threat)) c.tough = 0.35;
+  else if (spec.elite) c.tough = 0.6;
+  if (bossFlag && (L >= 20 || spec.story)) c.phase = 1;
   if (bossFlag) c.kit = spec.kit ?? (BOSS_KITS[def.id] ? def.id : def.kit);
   c.mag = c.atk;
   c.hp = c.maxHp;
@@ -221,7 +233,10 @@ function playerCombatant(g: Game): Combatant {
   };
 }
 
+const STANCE_MUL: Record<string, [number, number]> = { agresivo: [1.25, 0.7], defensivo: [0.85, 1.5], apoyo: [0.8, 1], equilibrado: [1, 1] };
+
 function companionCombatant(c: Game['run']['companions'][number]): Combatant {
+  const [am, dm] = STANCE_MUL[c.stance ?? 'equilibrado'];
   return {
     uid: c.uid,
     name: c.name,
@@ -231,15 +246,15 @@ function companionCombatant(c: Game['run']['companions'][number]): Combatant {
     level: c.level,
     hp: c.hp,
     maxHp: c.maxHp,
-    atk: c.atk,
-    mag: c.atk,
-    def: Math.round(c.level * 1.2 + 4),
+    atk: Math.round(c.atk * am),
+    mag: Math.round(c.atk * am),
+    def: Math.round((c.level * 1.2 + 4) * dm),
     agi: 10 + c.level,
     crit: 10,
     evasion: 5,
-    statuses: [],
-    tags: [],
+    tags: c.stance ? [`postura_${c.stance}`] : [],
     portrait: c.characterId,
+    statuses: c.stance === 'defensivo' ? [{ id: 'provocar', turns: 2, power: 0 }] : [],
   };
 }
 
@@ -249,28 +264,31 @@ export function makeSummon(g: Game, combat: CombatState, id: string, n?: number)
   const pl = combat.allies.find((a) => a.role === 'player')!;
   const passive = g.p.classId ? CLASSES[g.p.classId].passive : undefined;
   const hpMul = passive === 'vinculo' ? 1.25 : 1;
-  const atkMul = passive === 'manada' ? 1.3 : 1;
+  const atkMul = (passive === 'manada' ? 1.3 : 1) * (hasB(g, 'b_jinwoo_rey') ? 1.2 : 1) * (hasB(g, 'd_ahjin') ? 1.25 : 1);
   const base = Math.max(pl.atk, pl.mag);
   const out: Combatant[] = [];
   const count = n ?? def.count ?? 1;
+  const isShadow = def.turns >= 99 && def.id.startsWith('sombra_');
+  const sr = isShadow ? shadowRank(g.p.shadowXp?.[def.id] ?? 0) : 0;
+  const rankMul = 1 + sr * 0.25;
   for (let i = 0; i < count; i++) {
     const s: Combatant = {
       uid: g.uid('s'),
-      name: def.id === 'elemental' ? `Bestia de ${g.p.primaryAffinity}` : def.name,
+      name: def.id === 'elemental' ? `Bestia de ${g.p.primaryAffinity}` : isShadow && sr ? `${def.name} · ${SHADOW_RANKS[sr].name}` : def.name,
       side: 'ally',
       role: 'summon',
       refId: def.id,
       level: g.p.level,
-      hp: Math.round(pl.maxHp * def.hp * hpMul),
-      maxHp: Math.round(pl.maxHp * def.hp * hpMul),
-      atk: Math.round(base * def.atk * atkMul),
-      mag: Math.round(base * def.atk * atkMul),
+      hp: Math.round(pl.maxHp * def.hp * hpMul * rankMul),
+      maxHp: Math.round(pl.maxHp * def.hp * hpMul * rankMul),
+      atk: Math.round(base * def.atk * atkMul * rankMul),
+      mag: Math.round(base * def.atk * atkMul * rankMul),
       def: Math.round(pl.def * 0.6),
       agi: pl.agi,
       crit: 8,
       evasion: 3,
       statuses: def.taunt ? [{ id: 'provocar', turns: 99, power: 0 }] : [],
-      tags: def.id === 'elemental' ? [g.p.primaryAffinity] : def.tags,
+      tags: def.id === 'elemental' ? [g.p.primaryAffinity] : sr >= 4 ? [...def.tags, 'doble'] : def.tags,
       summonTurns: def.turns >= 99 ? 999 : Math.round(def.turns * (combat.mods.summonTurns ?? 1)),
       portrait: def.icon,
     };
@@ -298,7 +316,7 @@ export function startCombat(g: Game, specs: EnemySpec[], context: CombatContext,
   const canFlee = fleeAllowed(g, specs, context, requestFlee);
   const enemies = specs.map((s, i) => buildEnemy(g, s, i));
   const combat: CombatState = {
-    allies: [playerCombatant(g), ...g.run.companions.filter((c) => c.hp > 0).map(companionCombatant)],
+    allies: [playerCombatant(g), ...g.run.companions.filter((c) => c.hp > 0 && !c.injured && !(g.pact('soledad') && c.daysLeft !== 0 && g.run.phase === 'dungeon' && !!g.run.dungeon && rankIndex(g.run.dungeon.rank) > rankIndex(g.p.rank))).map(companionCombatant)],
     enemies,
     turn: 1,
     log: [],
@@ -327,11 +345,28 @@ export function startCombat(g: Game, specs: EnemySpec[], context: CombatContext,
   }
   const pl = combat.allies[0];
   pl.speed = Math.round(pl.agi * IDENTITY[g.p.primaryAffinity].speed);
+  // Presión de maná: un portal de más rango que tú te aplasta.
+  const dgr = g.run.dungeon && g.run.phase === 'combat' && combat.returnPhase === 'dungeon' ? g.run.dungeon.rank : null;
+  const diff = dgr ? rankIndex(dgr) - rankIndex(g.p.rank) : 0;
+  if (diff > 0 && context.type !== 'exam') {
+    const m = Math.max(0.7, 1 - 0.08 * diff);
+    combat.pressure = diff;
+    pl.atk = Math.round(pl.atk * m);
+    pl.mag = Math.round(pl.mag * m);
+    pl.def = Math.round(pl.def * m);
+    combat.log.push(`🌫 Presión de maná: el portal es ${diff} ${diff === 1 ? 'rango' : 'rangos'} superior al tuyo (−${Math.round((1 - m) * 100)} % de ataque y defensa).`);
+  }
   // Sombras extraídas
   for (const sid of g.p.shadows) makeSummon(g, combat, sid, 1);
   // Pasivas de clase/despertar al empezar
   const passive = g.p.classId ? CLASSES[g.p.classId].passive : undefined;
   if (passive === 'acecho') addStatus(combat, pl, 'sigilo', 2, 0);
+  if (passive === 'frio_eterno') combat.mods.frostCap = 2;
+  if (g.pact('pociones')) combat.mods.potionCap = 1;
+  if (hasB(g, 'b_liu_viento')) combat.impulse = Math.min(3, (combat.impulse ?? 0) + 1);
+  if (hasB(g, 'd_asociacion')) addStatus(combat, pl, 'escudo', 3, Math.round(pl.maxHp * 0.25));
+  const compMul = (hasB(g, 'b_yoo_lealtad') ? 1.2 : 1) * (hasB(g, 'd_ahjin') ? 1.25 : 1) * (hasB(g, 'w_hermandad') ? 1.25 : 1);
+  if (compMul > 1) for (const a of combat.allies) if (a.role === 'companion') { a.atk = Math.round(a.atk * compMul); a.mag = Math.round(a.mag * compMul); }
   const aw = g.p.awakening ? awakeningFor(g.p.awakening.affinity, g.p.awakening.faction).passiveId : undefined;
   if (aw === 'montana') addStatus(combat, pl, 'escudo', 3, Math.round(pl.maxHp * 0.4));
   if (aw === 'crepusculo') for (const e of enemies) addStatus(combat, e, 'debil', 2, 0);
@@ -378,7 +413,7 @@ function addStatus(combat: CombatState, c: Combatant, id: StatusId, turns: numbe
   if (id === 'escarcha') {
     const cur = c.statuses.find((s) => s.id === 'escarcha');
     const stacks = (cur?.stacks ?? 0) + 1;
-    if (stacks >= 3) {
+    if (stacks >= (c.side === 'enemy' && combat.mods.frostCap ? combat.mods.frostCap : 3)) {
       c.statuses = c.statuses.filter((s) => s.id !== 'escarcha');
       if (!(c.side === 'enemy' && c.affixes?.includes('inmune'))) {
         addStatus(combat, c, 'congelado', 1, -1);
@@ -468,7 +503,25 @@ function playerBonus(g: Game, combat: CombatState, skill: SkillDef, target: Comb
   if (ap === 'escarcha_eterna' && hasStatus(target, 'congelado')) b += 0.4;
   if (skill.tags.includes('area') && combat.mods.area) b += combat.mods.area - 1;
   if (g.p.sacrifice) b += 0.15;
-  b += (g.p.stardust ?? 0) * 0.06;
+  b += (g.p.stardust ?? 0) * (cp === 'estelar' ? 0.12 : 0.06);
+  if (hasB(g, 'b_cha_danza') && skill.tags.includes('fisico')) b += 0.12;
+  if (hasB(g, 'b_choi_llamas') && (skill.scale === 'mag' || skill.tags.includes('magico'))) b += 0.12;
+  if (hasB(g, 'd_gremio_cazadores')) b += 0.15;
+  if (hasB(g, 'd_rangos_s') && target.boss) b += 0.25;
+  if (hasB(g, 'd_ahjin')) b += 0.1;
+  if (hasB(g, 'w_cristal')) b += 0.35;
+  if (g.hasTrait('temblor')) b -= 0.1;
+  if (g.hasTrait('foco')) b += 0.1;
+  if (hasB(g, 'w_hermandad')) b -= 0.1;
+  if (hasB(g, 'w_elemental')) {
+    const em = elementMul(skillElement(skill.tags), target.element);
+    if (em > 1) b += 0.4;
+    else if (em < 1) b -= 0.4;
+  }
+  if (cp === 'llamas_blancas' && (skill.tags.includes('fuego') || skill.tags.includes('rayo'))) b += 0.25;
+  if (cp === 'frio_eterno' && hasStatus(target, 'congelado')) b += 0.4;
+  if (cp === 'plaga' && hasStatus(target, 'veneno')) b += 0.25;
+  if (cp === 'fragmento' && target.tags.some((t) => HOLY_BANE.includes(t))) b += 0.25;
   return Math.min(DMG_CAP, b);
 }
 
@@ -535,6 +588,14 @@ function awPassive(g: Game): string | undefined {
   return g.p.awakening ? awakeningFor(g.p.awakening.affinity, g.p.awakening.faction).passiveId : undefined;
 }
 
+function enemiesWereBoss(combat: CombatState): boolean {
+  return combat.enemies.some((e) => e.boss && !e.minion);
+}
+
+function hasB(g: Game, id: string): boolean {
+  return !!g.p.blessings?.includes(id);
+}
+
 function classPassive(g: Game): string | undefined {
   return g.p.classId ? CLASSES[g.p.classId].passive : undefined;
 }
@@ -567,10 +628,40 @@ function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: num
       combat.log.push(`🌵 Espinas: ${back} a ${source.name}.`);
     }
   }
+  if (target.side === 'ally' && classPassive(g) === 'fragmento') dmg = Math.round(dmg * 0.8);
   if (target.role === 'player') {
+    if (classPassive(g) === 'coloso') dmg = Math.round(dmg * 0.85);
+    if (hasB(g, 'b_thomas_goliat')) dmg = Math.round(dmg * 0.9);
+    if (g.hasTrait('fragil')) dmg = Math.round(dmg * 1.12);
+    if (g.hasTrait('firme')) dmg = Math.round(dmg * 0.9);
     if (awPassive(g) === 'hierro') dmg = Math.round(dmg * 0.75);
     if (g.p.primaryAffinity === 'tierra') dmg = Math.round(dmg * 0.88);
     if (perks(g).has('piel_acero')) dmg = Math.round(dmg * 0.92);
+  }
+  if (target.side === 'enemy' && hasStatus(target, 'inmune')) {
+    if (!combat.log[combat.log.length - 1]?.includes('inmune')) combat.log.push(`  🔰 ${target.name} es inmune este turno.`);
+    return 0;
+  }
+  if (target.side === 'enemy' && target.tough && source) {
+    const cap = Math.round(target.maxHp * target.tough);
+    if (dmg > cap) {
+      dmg = cap;
+      if (!combat.log.some((l) => l.includes('Aguante') && l.includes(target.name))) combat.log.push(`  🧱 Aguante: un solo golpe no puede quitarle a ${target.name} más de un ${Math.round(target.tough * 100)} % de vida.`);
+    }
+  }
+  if (target.side === 'enemy' && target.phase && target.phase < 3) {
+    const th = target.phase === 1 ? 0.66 : 0.33;
+    const limit = Math.round(target.maxHp * th);
+    if (target.hp > limit && target.hp - dmg <= limit) {
+      dmg = target.hp - limit;
+      target.phase++;
+      target.statuses = target.statuses.filter((x) => !NEGATIVE.includes(x.id));
+      target.statuses.push({ id: 'inmune', turns: 1, power: 0 });
+      target.atk = Math.round(target.atk * 1.08);
+      if (target.broken) target.broken = 0;
+      target.guard = target.guardMax;
+      combat.log.push(`  ⚠ FASE ${target.phase}: ${target.name} se libera de sus males, se vuelve inmune un turno y golpea más fuerte.`);
+    }
   }
   const shield = target.statuses.find((s) => s.id === 'escudo');
   if (shield) {
@@ -580,6 +671,16 @@ function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: num
     if (shield.power <= 0) removeStatus(target, 'escudo');
   }
   target.hp = Math.max(0, target.hp - dmg);
+  if (target.role === 'player' && target.hp <= 0 && hasB(g, 'b_jinwoo_sombra') && !combat.mods.jwShadow) {
+    combat.mods.jwShadow = 1;
+    target.hp = 1;
+    combat.log.push('🌑 Sombra protectora: una sombra recibe el golpe por ti.');
+  }
+  if (target.role === 'player' && target.hp > 0 && target.hp < target.maxHp * 0.3 && hasB(g, 'd_bestias') && !combat.mods.wild) {
+    combat.mods.wild = 1;
+    target.hp = Math.min(target.maxHp, target.hp + Math.round(target.maxHp * 0.25));
+    combat.log.push('🐯 Instinto salvaje: recuperas un 25 % de vida.');
+  }
   if (target.role === 'player' && target.hp <= 0 && hasTier(g.p.classId, g.p.level, 'inquebrantable') && !combat.mods.unbreak) {
     combat.mods.unbreak = 1;
     target.hp = 1;
@@ -607,7 +708,7 @@ function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: num
 function healUnit(g: Game, c: Combatant, amount: number): number {
   if (c.hp <= 0) return 0;
   const affHeal = g.p.primaryAffinity === 'agua' || g.p.primaryAffinity === 'luz' ? 1.2 : 1;
-  const mul = c.side === 'ally' ? (classPassive(g) === 'gracia' ? 1.25 : 1) * (g.run.combat?.mods.heal ?? 1) * affHeal : 1;
+  const mul = c.side === 'ally' ? (classPassive(g) === 'gracia' ? 1.25 : 1) * (g.run.combat?.mods.heal ?? 1) * affHeal * (hasB(g, 'b_gunhee_fragmento') ? 1.2 : 1) : 1;
   const v = Math.round(amount * mul);
   const before = c.hp;
   c.hp = Math.min(c.maxHp, c.hp + v);
@@ -775,7 +876,7 @@ function computeHit(g: Game, combat: CombatState, attacker: Combatant, target: C
   const { dmg: pre, critChance } = hitBase(g, combat, attacker, target, skill, powerMul);
   let dmg = pre;
   const crit = g.rng.chance(critChance / 100);
-  if (crit) dmg *= attacker.role === 'player' && perks(g).has('ojo_critico') ? 1.95 : 1.75;
+  if (crit) dmg *= (attacker.role === 'player' && perks(g).has('ojo_critico') ? 1.95 : 1.75) + (attacker.role === 'player' && hasB(g, 'b_liu_corte') ? 0.2 : 0);
   if (attacker.role === 'player') combat.mods.firstShot = 1;
   // Defensa
   const def = target.def * (skill.special === 'pierce' ? 0.4 : pierces(g, attacker, skill));
@@ -1020,13 +1121,13 @@ export function actsFirst(combat: CombatState, e: Combatant): boolean {
 /** ¿Se puede usar este objeto ahora? (evita gastarlo sin efecto) */
 export function combatItemUsable(combat: CombatState, id: string): boolean {
   if (id === 'bomba_humo') return combat.canFlee;
-  if (POTIONS.includes(id)) return (combat.potions ?? 0) < POTION_LIMIT;
+  if (POTIONS.includes(id)) return (combat.potions ?? 0) < (combat.mods.potionCap ?? POTION_LIMIT);
   return true;
 }
 
 function useCombatItem(g: Game, combat: CombatState, pl: Combatant, id: string): void {
   if (!combatItemUsable(combat, id)) {
-    combat.log.push(POTIONS.includes(id) ? `Ya has usado ${POTION_LIMIT} pociones en este combate.` : 'El humo no serviría de nada aquí.');
+    combat.log.push(POTIONS.includes(id) ? `Ya has usado ${combat.mods.potionCap ?? POTION_LIMIT} pociones en este combate.` : 'El humo no serviría de nada aquí.');
     return;
   }
   if (!g.consume(id)) return;
@@ -1238,6 +1339,19 @@ function hitTarget(g: Game, combat: CombatState, user: Combatant, t: Combatant, 
   const el = skillElement(skill.tags);
   const real = dealDamage(g, combat, t, dmg, user, el, skill.scale === 'mag' || skill.tags.includes('magico'));
   const em = user.side === 'ally' ? elementMul(el, t.element) : 1;
+  if (user.role === 'player' && res.crit && hasB(g, 'd_monarca_espada') && !chained) {
+    const sh = combat.allies.find((a) => a.role === 'summon' && a.hp > 0);
+    if (sh && t.hp > 0) {
+      combat.log.push(`🌑 Espada y sombra: ${sh.name} ataca a ${t.name}.`);
+      hitTarget(g, combat, sh, t, { ...SKILLS.atacar, tags: ['fisico', 'sombra'] }, 1, true);
+    }
+  }
+  if (user.role === 'player' && res.crit && classPassive(g) === 'colmillos') combat.impulse = Math.min(3, (combat.impulse ?? 0) + 1);
+  if (user.side === 'ally' && real > 0) {
+    const key = user.role === 'player' ? skill.name : user.name;
+    (combat.dmgBy ??= {})[key] = (combat.dmgBy[key] ?? 0) + real;
+    if (user.role === 'player' && real > (combat.bestHit?.dmg ?? 0)) combat.bestHit = { skill: skill.name, dmg: real, tags: [res.crit ? 'crítico' : '', em > 1 ? 'eficaz' : '', t.broken ? 'roto' : ''].filter(Boolean) };
+  }
   combat.log.push(`${res.crit ? '💥 ' : ''}${real} a ${t.name}${res.crit ? ' (crítico)' : ''}${em > 1 ? ' ¡eficaz!' : em < 1 ? ' (resiste)' : ''}${t.hp <= 0 ? ' — derrotado' : ''}`);
   if (user.role === 'player') {
     if (t.hp <= 0 && usesWeapon(skill)) trainWeapon(g, combat);
@@ -1291,6 +1405,7 @@ function guardHit(g: Game, combat: CombatState, user: Combatant, t: Combatant, s
   const holy = el === 'luz' && t.tags.some((x) => HOLY_BANE.includes(x));
   let gd = weak || holy ? 1 : crit ? 1 : 0;
   if (skill.tags.includes('romper')) gd += 1;
+  if (user.role === 'player' && hasB(g, 'b_thomas_puno') && gd > 0) gd *= 2;
   if (user.role === 'player') {
     gd += masteryOf(g, skill.id).guard;
     if (gd > 0 && skill.tags.includes('tierra')) gd += 1;
@@ -1318,6 +1433,10 @@ function guardHit(g: Game, combat: CombatState, user: Combatant, t: Combatant, s
 
 function atkOrMag(c: Combatant): number {
   return Math.max(c.atk, c.mag);
+}
+
+function totalInt(g: Game): number {
+  return g.p.stats.int;
 }
 
 function extractShadow(g: Game, combat: CombatState): void {
@@ -1357,7 +1476,7 @@ function alliesTurn(g: Game, combat: CombatState): void {
     const stunned = hasStatus(a, 'aturdido');
     consumeControl(a);
     if (stunned) continue;
-    const times = a.role === 'summon' ? reps : 1;
+    const times = a.role === 'summon' ? reps * (a.tags.includes('doble') ? 2 : 1) : 1;
     for (let i = 0; i < times; i++) {
       if (!enemyAlive(combat).length) return;
       if (a.role === 'summon') summonAct(g, combat, a);
@@ -1386,6 +1505,15 @@ function summonAct(g: Game, combat: CombatState, s: Combatant): void {
 function companionAct(g: Game, combat: CombatState, c: Combatant): void {
   const t = enemyAlive(combat).sort((x, y) => x.hp - y.hp)[0];
   if (!t) return;
+  // Postura de apoyo: cura al más herido si alguien lo necesita.
+  if (c.tags.includes('postura_apoyo')) {
+    const hurt = allyAlive(combat).sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
+    if (hurt && hurt.hp < hurt.maxHp * 0.6 && g.rng.chance(0.6)) {
+      const v = healUnit(g, hurt, c.atk * 1.3);
+      combat.log.push(`${c.name} atiende a ${hurt.name} (+${v}).`);
+      return;
+    }
+  }
   const cls = c.refId;
   if (g.rng.chance(0.35)) {
     switch (cls) {
@@ -1462,6 +1590,15 @@ function planIntent(g: Game, e: Combatant): void {
   const id = weighted.length ? g.rng.weighted(weighted) : 'golpe';
   const sk = ENEMY_SKILLS[id] ?? ENEMY_SKILLS.golpe;
   e.intent = { skill: sk.id, text: sk.text };
+  // Intención detallada: daño aproximado contra ti (o contra todos).
+  if (combat && pl && sk.power && !sk.heal && !sk.shield && sk.target !== 'self') {
+    const pseudo: SkillDef = { ...SKILLS.atacar, power: sk.power, tags: [] };
+    const atkEl = e.element;
+    if (sk.element) e.element = sk.element;
+    const est = Math.max(1, Math.round(hitBase(g, combat, e, pl, pseudo).dmg * 60 / (60 + pl.def * pierces(g, e, pseudo))));
+    e.element = atkEl;
+    e.intent.text = `${sk.text} · ⚔ ~${est}${sk.target === 'all' ? ' a todos' : ''}`;
+  }
 }
 
 const POSITIVE: StatusId[] = ['fortalecido', 'escudo', 'regeneracion', 'sigilo', 'provocar'];
@@ -1688,6 +1825,7 @@ function endOfRound(g: Game, combat: CombatState): void {
   }
   for (const e of enemyAlive(combat)) if (e.affixes?.includes('regenerador')) healUnit(g, e, e.maxHp * 0.06);
   combat.impulse = Math.min(3, (combat.impulse ?? 0) + 1);
+  combat.turnDmg = {};
   for (const k of Object.keys(combat.cooldowns)) combat.cooldowns[k] = Math.max(0, combat.cooldowns[k] - 1);
   if (combat.mods.counter) combat.mods.counter--;
   // Regeneración de maná por turno
@@ -1712,8 +1850,19 @@ function tickStatus(g: Game, combat: CombatState, c: Combatant, s: Status): void
   };
   switch (s.id) {
     case 'sangrado': dot('🩸', s.power * (s.stacks ?? 1) * 0.6 + 2); break;
-    case 'quemadura': dot('🔥', s.power + 2); break;
-    case 'veneno': dot('☠️', s.power * (s.stacks ?? 1) * 0.5 + 2); break;
+    case 'quemadura':
+      dot('🔥', s.power + 2);
+      if (c.side === 'enemy' && classPassive(g) === 'llamas_blancas' && c.hp > 0 && g.rng.chance(0.15)) addStatus(combat, c, 'paralizado', 1, 0);
+      break;
+    case 'veneno': {
+      const hp0 = c.hp;
+      dot('☠️', s.power * (s.stacks ?? 1) * 0.5 + 2);
+      if (c.side === 'enemy' && classPassive(g) === 'plaga') {
+        const pl = combat.allies.find((a) => a.role === 'player');
+        if (pl && pl.hp > 0) healUnit(g, pl, (hp0 - c.hp) * 0.3);
+      }
+      break;
+    }
     case 'electrizado': dot('⚡', s.power * 0.6 + 1); break;
     case 'regeneracion': {
       const v = healUnit(g, c, s.power + c.maxHp * 0.03);
@@ -1757,18 +1906,39 @@ export function finishCombat(g: Game): void {
   const combat = g.run.combat;
   if (!combat || !combat.finished) return;
   const ctx = combat.context;
-  (g as unknown as { lastCombat?: CombatState }).lastCombat = combat;
   g.run.combat = null;
   g.run.phase = combat.returnPhase === 'combat' ? 'day' : combat.returnPhase;
 
-  // Compañeros caídos: mueren de forma permanente
+  // Compañeros caídos: quedan malheridos. Solo mueren si caen dos veces en el mismo portal
+  // (o en un portal rojo / el Gran Portal, con suerte), o si eran de paso.
+  const dgk = g.run.dungeon?.kind;
   for (const c of [...g.run.companions]) {
-    if (c.hp <= 0) {
+    if (c.hp > 0) continue;
+    const temp = c.daysLeft === 0 || g.run.portalAllies?.includes(c.uid);
+    // Cada caída anterior en la run sube el riesgo de no levantarse (25 % por caída).
+    const deadly = g.rng.chance(Math.min(0.9, (c.downs ?? 0) * 0.25 + (dgk === 'rojo' || dgk === 'final' ? 0.3 : 0)));
+    if (temp || deadly) {
       g.run.companions = g.run.companions.filter((x) => x !== c);
-      g.say('BAJA', [`${c.name} ha caído en combate.`], 'bad');
+      g.say('BAJA', [`${c.name} ha caído en combate. Esta vez no se levanta.`], 'bad');
+      if (!temp) { g.addStress(18, `Has perdido a ${c.name}`); g.mark(`Muere ${c.name}`); }
+      continue;
     }
+    c.downs = (c.downs ?? 0) + 1;
+    g.addStress(8);
+    c.hp = 1;
+    c.injured = 3;
+    c.loyalty = Math.max(0, c.loyalty - 8);
+    g.say('HERIDO GRAVE', [`${c.name} cae malherido. Lo sacas a rastras.`, 'Estará 3 días de baja (o llévalo al hospital de la Asociación).', `⚠ Ha caído ${c.downs} ${c.downs === 1 ? 'vez' : 'veces'}: cada caída sube el riesgo de que la próxima sea la última.`], 'bad');
   }
 
+  {
+    const pl = combat.allies.find((a) => a.role === 'player');
+    if (combat.finished === 'win' && pl && pl.hp < pl.maxHp * 0.25) g.addStress(5, 'Has estado a punto de morir');
+    if (combat.finished === 'win' && enemiesWereBoss(combat)) g.addStress(-6);
+    if (combat.finished === 'fled') g.addStress(5);
+    const st = g.run.stats;
+    if (st && combat.dmgBy) for (const [k, v] of Object.entries(combat.dmgBy)) st.dmgBy[k] = (st.dmgBy[k] ?? 0) + v;
+  }
   if (combat.finished === 'fled') {
     g.say('HUIDA', ['Escapas del combate.']);
     return;
@@ -1777,7 +1947,8 @@ export function finishCombat(g: Game): void {
   if (combat.finished === 'lose') {
     if (ctx.type === 'exam') {
       g.p.hp = 1;
-      g.say('EXAMEN', ['Has suspendido el examen. Los examinadores te sacan antes de que sea tarde.', 'Podrás intentarlo otro día.'], 'bad');
+      g.run.flags.examFail = g.run.day;
+      g.say('EXAMEN', ['Has suspendido el examen. Los examinadores te sacan antes de que sea tarde.', 'Podrás repetirlo dentro de 3 días.'], 'bad');
       return;
     }
     if (ctx.type === 'betrayal') {
@@ -1824,7 +1995,7 @@ export function finishCombat(g: Game): void {
   g.run.counters.kills += combat.enemies.length;
   g.questProgress('cazar', combat.enemies.length);
   const gotExp = g.gainExp(exp);
-  const gotGold = g.gainGold(gold);
+  const gotGold = g.gainGold(gold * (hasB(g, 'b_gunhee_presidente') ? 1.15 : 1));
   for (const c of g.run.companions) c.loyalty = Math.min(100, c.loyalty + 2);
   if (g.run.dungeon) {
     g.run.dungeon.gains.exp += gotExp;
@@ -1835,6 +2006,30 @@ export function finishCombat(g: Game): void {
   g.contractProgress('cazar', combat.enemies.length);
   if (combat.enemies.some((e) => e.hunter)) g.contractProgress('cazadores', 1);
   g.say('VICTORIA', [`+${gotExp} EXP · +${gotGold} de oro`], 'good');
+  if (classPassive(g) === 'estelar') g.p.hp = Math.max(1, g.p.hp - Math.round(g.d.maxHp * 0.03));
+  // Sombras: ganan experiencia y suben de rango.
+  if (g.p.shadows.length) {
+    const xp = (g.p.shadowXp ??= {});
+    const gain = combat.reward.boss ? 2 : 1;
+    for (const sid of g.p.shadows) {
+      const before = shadowRank(xp[sid] ?? 0);
+      xp[sid] = (xp[sid] ?? 0) + gain;
+      const after = shadowRank(xp[sid]);
+      if (after > before) g.say('SOMBRAS', [`${SUMMONS[sid]?.name ?? sid} asciende a ${SHADOW_RANKS[after].name}.`, after >= 4 ? 'Ahora ataca dos veces por turno.' : `+${after * 25} % de vida y ataque.`], 'epic');
+    }
+  }
+  // «¡Levántate!»: extracción de sombras tras un jefe o una élite.
+  const canExtract = g.p.classId === 'sombras' || (!!g.flag('sombras_1') && g.p.classId !== 'nigromante');
+  if (canExtract && ctx.type !== 'tower') {
+    const cap = g.p.classId === 'sombras' ? 6 : 2;
+    const strong = combat.enemies.filter((e) => !e.hunter && (e.boss || e.affixes?.length || e.name.includes('élite'))).sort((a, b) => Number(!!b.boss) - Number(!!a.boss) || b.level - a.level)[0];
+    const sid = strong ? shadowFor(strong.refId) : null;
+    if (strong && sid && (g.p.shadows.length < cap || g.p.shadows.includes(sid))) {
+      const base = strong.boss ? 0.3 : 0.45;
+      const chance = Math.min(0.85, base + totalInt(g) / 400);
+      g.push({ type: 'extract', def: strong.refId, name: strong.name, shadow: sid, tries: g.p.classId === 'sombras' ? 3 : 1, chance });
+    }
+  }
   const rank = combat.reward.rank;
   if (rolls > 0 && ctx.type !== 'exam') g.giveLoot(rank, Math.min(4, rolls), combat.reward.boss ? 0.5 : 0, 'BOTÍN');
 
@@ -1843,6 +2038,7 @@ export function finishCombat(g: Game): void {
       if (ctx.boss && g.run.dungeon) {
         g.run.dungeon.bossDefeated = true;
         g.run.counters.bosses++;
+        if (rankIndex(g.run.dungeon.rank) >= 4 || g.run.dungeon.kind === 'rojo') g.mark(`Derrotas a ${combat.enemies.find((e) => e.boss)?.name ?? 'un jefe'} (portal ${g.run.dungeon.rank})`);
         g.questProgress('jefe', 1);
         g.addItem(makeMaterial(g.uid('i'), 'nucleo', 1));
         g.resonance(3 + rankIndex(rank));

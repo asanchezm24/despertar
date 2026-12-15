@@ -143,7 +143,62 @@ export const CLASSES: Record<string, ClassDef> = {
     pools: ['asesino', 'invocador', 'nigromante', 'sombras'], grants: ['sm_extraccion', 'sm_dominio'],
     passive: 'ejercito', passiveText: 'Tus sombras extraídas luchan en cada combate.',
   },
+  // ===== v5: clases ocultas de Monarcas, Gobernantes, Itarim y rangos S =====
+  llamas_blancas: {
+    id: 'llamas_blancas', name: 'Monarca de las Llamas Blancas', kind: 'oculta', icon: '🔥',
+    desc: 'El poder de Baran, rey de los demonios. Fuego blanco que paraliza como el rayo.',
+    growth: { int: 0.3, fue: 0.25, agi: 0.2, per: 0.15, vit: 0.1 },
+    pools: ['mago', 'guerrero', 'llamas_blancas'], grants: ['ob_llama_blanca', 'ob_legion'],
+    passive: 'llamas_blancas', passiveText: 'Tus ataques de fuego y rayo hacen +25 % de daño y la quemadura también paraliza a veces.',
+  },
+  frio_eterno: {
+    id: 'frio_eterno', name: 'Monarca del Frío Eterno', kind: 'oculta', icon: '❄️',
+    desc: 'El poder del Rey de los elfos de las nieves. El invierno que nunca acaba.',
+    growth: { int: 0.4, per: 0.2, vit: 0.2, agi: 0.1, fue: 0.1 },
+    pools: ['mago', 'frio_eterno'], grants: ['oi_invierno', 'oi_prision'],
+    passive: 'frio_eterno', passiveText: 'Los enemigos congelados reciben +40 % de daño y la escarcha congela con 2 cargas.',
+  },
+  colmillos: {
+    id: 'colmillos', name: 'Monarca de los Colmillos', kind: 'oculta', icon: '🐺',
+    desc: 'El poder de Rakan, rey de las bestias. Garras más rápidas que la vista.',
+    growth: { agi: 0.4, fue: 0.3, vit: 0.15, per: 0.1, int: 0.05 },
+    pools: ['asesino', 'guerrero', 'colmillos'], grants: ['oc_garras', 'oc_aullido'],
+    passive: 'colmillos', passiveText: 'Cada crítico te da 1 de Impulso y +10 % de crítico.',
+  },
+  plaga: {
+    id: 'plaga', name: 'Reina de la Plaga', kind: 'oculta', icon: '🦟',
+    desc: 'El poder de Querehsha, reina de los insectos. Enjambres y venenos que no perdonan.',
+    growth: { int: 0.3, per: 0.3, agi: 0.2, vit: 0.15, fue: 0.05 },
+    pools: ['invocador', 'asesino', 'plaga'], grants: ['op_plaga', 'op_enjambre'],
+    passive: 'plaga', passiveText: 'Los enemigos envenenados reciben +25 % de daño y el veneno te cura.',
+  },
+  fragmento: {
+    id: 'fragmento', name: 'Portador del Fragmento', kind: 'oculta', icon: '✨',
+    desc: 'Un Gobernante te ha elegido como recipiente. Su luz protege a los tuyos.',
+    growth: { int: 0.3, vit: 0.3, per: 0.2, fue: 0.1, agi: 0.1 },
+    pools: ['sanador', 'mago', 'fragmento'], grants: ['of_lanza', 'of_resurreccion'],
+    passive: 'fragmento', passiveText: 'Tu grupo recibe un 20 % menos de daño. Contra no-muertos, demonios y estelares haces +25 %.',
+  },
+  estelar: {
+    id: 'estelar', name: 'Heraldo Estelar', kind: 'oculta', icon: '🌌',
+    desc: 'Has bebido demasiado polvo estelar. Itarim te ha hecho uno de los suyos.',
+    growth: { int: 0.3, fue: 0.3, agi: 0.2, per: 0.2 },
+    pools: ['mago', 'asesino', 'estelar'], grants: ['oe_lluvia', 'oe_vacio'],
+    passive: 'estelar', passiveText: 'El polvo estelar te da el doble de daño (+12 % por dosis), pero cada combate te cuesta un 3 % de vida.',
+  },
+  coloso: {
+    id: 'coloso', name: 'Coloso', kind: 'oculta', icon: '🗿',
+    desc: 'El camino de Thomas Andre, el Goliat. Un cuerpo que ningún monstruo puede tumbar.',
+    growth: { vit: 0.4, fue: 0.4, per: 0.1, agi: 0.05, int: 0.05 },
+    pools: ['guerrero', 'coloso'], grants: ['ok_puno', 'ok_gigante'],
+    passive: 'coloso', passiveText: '+30 % de vida máxima y recibes un 15 % menos de daño.',
+  },
 };
+
+/** Clases ocultas (cadenas de eventos; sacrifican el despertar). */
+export function isHiddenClass(id: string | null): boolean {
+  return !!id && CLASSES[id]?.kind === 'oculta';
+}
 
 // ===== Pasivas de nivel 20 y 30 =====
 export interface ClassTier { level: number; id: string; name: string; text: string }
@@ -184,6 +239,12 @@ export function classTiers(classId: string | null): ClassTier[] {
   if (c.parents) return [TIERS[c.parents[0]][0], TIERS[c.parents[1]][1]];
   if (classId === 'nigromante') return [TIERS.invocador[0], TIERS.invocador[1]];
   if (classId === 'sombras') return [TIERS.asesino[0], TIERS.invocador[1]];
+  const HIDDEN_TIERS: Record<string, [BaseClassId, BaseClassId]> = {
+    llamas_blancas: ['mago', 'guerrero'], frio_eterno: ['mago', 'sanador'], colmillos: ['asesino', 'guerrero'],
+    plaga: ['invocador', 'asesino'], fragmento: ['sanador', 'mago'], estelar: ['mago', 'asesino'], coloso: ['guerrero', 'guerrero'],
+  };
+  const ht = HIDDEN_TIERS[classId];
+  if (ht) return [TIERS[ht[0]][0], TIERS[ht[1]][1]];
   return [TIERS.guerrero[0], TIERS.mago[1]]; // avatar
 }
 
