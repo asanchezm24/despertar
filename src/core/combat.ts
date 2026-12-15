@@ -1185,6 +1185,8 @@ function useCombatItem(g: Game, combat: CombatState, pl: Combatant, id: string):
     case 'eter': g.p.mp = Math.min(g.d.maxMp, g.p.mp + Math.round(g.d.maxMp * 0.5)); break;
     case 'elixir': pl.hp = pl.maxHp; g.p.mp = g.d.maxMp; break;
     case 'antidoto': pl.statuses = pl.statuses.filter((s) => !NEGATIVE.includes(s.id)); break;
+    case 'panacea': pl.statuses = pl.statuses.filter((s) => !NEGATIVE.includes(s.id)); healUnit(g, pl, pl.maxHp * 0.25); break;
+    case 'eter_m': g.p.mp = g.d.maxMp; break;
     case 'pergamino_fuego':
       for (const e of enemyAlive(combat)) {
         const d = dealDamage(g, combat, e, Math.max(pl.mag, pl.atk) * 1.6, pl);

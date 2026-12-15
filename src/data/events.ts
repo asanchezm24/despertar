@@ -850,6 +850,84 @@ export const EVENTS: EventDef[] = [
     ],
     onWin: (g) => { g.resonance(4); g.say('VECINA', ['Devuelves al niño sano y salvo. La vecina te da un amuleto familiar.', reward(g, 'item', 1)], 'good'); },
   },
+  {
+    id: 'h_portal_calle', context: 'home', title: 'Un portal en tu calle', minDay: 3,
+    text: ['Desde la ventana ves abrirse un portal azul justo en tu calle.', 'La gente corre. Todavía no ha llegado nadie de la Asociación.'],
+    choices: [
+      { label: 'Bajar a cerrarlo tú', tone: 'epic', run: (g) => { g.align(-1); fight(g, 'h_portal_calle', [spec(g, 0), spec(g, 0)], { flee: true }); return ['Bajas las escaleras de dos en dos. Ya salen los primeros monstruos.']; } },
+      { label: 'Avisar a la Asociación', run: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 3; return ['Llegan en diez minutos y lo cierran. Te dan las gracias por el aviso.', '+3 de reputación en el gremio']; } },
+      { label: 'Observar desde la ventana', run: (g) => { g.addStats({ per: 1 }); return ['Estudias cómo se mueven los monstruos y cómo trabajan los cazadores. +1 PER']; } },
+    ],
+    onWin: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 5; g.say('PORTAL CERRADO', ['Los vecinos aplauden desde los balcones.', reward(g, 'gold', 60 + g.p.level * 12), reward(g, 'item', 1), '+5 de reputación en el gremio'], 'good'); },
+  },
+  {
+    id: 'h_visita_cazador', context: 'home', title: 'Una visita',
+    text: ['Llaman a la puerta: es un antiguo compañero de clase. Ahora también es cazador.', '«Me he enterado de que te va bien. ¿Echamos un combate de práctica?»'],
+    choices: [
+      { label: 'Entrenar con él', run: (g) => { g.addStress(5, 'Entrenamiento extra'); return ['Entrenáis en el parque hasta el anochecer.', reward(g, 'exp', 40 + g.p.level * 10)]; } },
+      { label: 'Charlar un rato', run: (g) => { g.addStress(-15); return ['Recordáis viejos tiempos. Te ríes como hacía semanas que no te reías.', '−15 de estrés']; } },
+    ],
+  },
+  {
+    id: 'h_repartidor', context: 'home', title: 'Un paquete sin remitente', minDay: 4,
+    text: ['Un repartidor con la gorra muy calada deja un paquete con tu nombre y se va sin esperar a que firmes.'],
+    choices: [
+      {
+        label: 'Abrirlo', run: (g) => {
+          const r = g.rng.next();
+          if (r < 0.55) return ['Dentro hay provisiones de cazador.', reward(g, 'consumable', 1)];
+          if (r < 0.85) { const gem = g.randomGem(0.15); g.addItem(gem); return ['Una gema envuelta en terciopelo.', `Obtienes: ${itemName(gem)}`]; }
+          const dmg = g.hurt(0.15);
+          g.addStress(8, 'Un paquete trampa');
+          return ['¡Es una trampa de maná! Te estalla en las manos.', `−${dmg} de vida`];
+        },
+      },
+      { label: 'Llevarlo a la Asociación', run: (g) => { g.align(-1); g.run.guildRep = (g.run.guildRep ?? 0) + 2; return ['Lo analizan con cuidado. Te agradecen la prudencia.', '+2 de reputación en el gremio']; } },
+    ],
+  },
+  {
+    id: 'h_ladron', context: 'home', title: 'Ruido en la cocina', minDay: 5, condition: (g) => g.p.gold >= 200,
+    text: ['De madrugada oyes pasos en la cocina. Alguien está registrando tus cajones.'],
+    choices: [
+      { label: 'Enfrentarte a él', run: (g) => { fight(g, 'h_ladron', [spec(g, -1, { def: 'asaltante' })], { names: ['Ladrón'], nonLethal: true }); return ['Enciendes la luz. Un ladrón con una daga se gira hacia ti.']; } },
+      { label: 'Tenderle una trampa (PER 30)', enabled: (g) => per(g) >= 30, run: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 2; return ['Le esperas en la oscuridad y lo inmovilizas sin hacer ruido.', 'La policía se lo lleva y te dan una recompensa.', reward(g, 'gold', 80 + g.p.level * 6)]; } },
+      { label: 'Hacerte el dormido', run: (g) => { const lost = Math.min(500, Math.round(g.p.gold * 0.15)); g.p.gold -= lost; g.addStress(6, 'Un robo en casa'); return ['Esperas a que se vaya. Por la mañana falta dinero.', `−${lost} de oro`]; } },
+    ],
+    onWin: (g) => { g.say('LADRÓN', ['Lo reduces y llamas a la policía. Llevaba encima lo robado en otras casas.', reward(g, 'gold', 50 + g.p.level * 5)], 'good'); },
+  },
+  {
+    id: 'h_noticias', context: 'home', title: 'Las noticias',
+    text: (g) => [`La televisión habla de una oleada de portales de ${AFFINITIES[g.p.primaryAffinity].name.toLowerCase()} por todo el país.`, 'Entrevistan a cazadores de rango alto sobre cómo los afrontan.'],
+    choices: [
+      { label: 'Tomar notas', run: (g) => { g.addMastery(g.p.primaryAffinity, 6); return ['Aprendes un par de trucos que no conocías.', 'Tu dominio de afinidad crece.']; } },
+      { label: 'Apagar la tele y dormir', run: (g) => { g.addStress(-10); return ['Duermes de un tirón. −10 de estrés']; } },
+    ],
+  },
+  {
+    id: 'h_llamada_gremio', context: 'home', title: 'Una llamada urgente', minDay: 6,
+    text: ['Suena el teléfono a medianoche. Es el gremio: «Una brecha en el puerto. No llegamos a tiempo. ¿Puedes ir?»'],
+    choices: [
+      { label: 'Ir ahora', tone: 'epic', run: (g) => { g.addStress(10, 'Una noche sin dormir'); fight(g, 'h_llamada_gremio', [spec(g, 0, { elite: true }), spec(g, 0)], { flee: true }); return ['Llegas al puerto en taxi. El agua hierve de monstruos.']; } },
+      { label: 'Decir que no', run: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) - 2; return ['«Entendido.» Cuelgan sin despedirse.', '−2 de reputación en el gremio']; } },
+    ],
+    onWin: (g) => { g.run.guildRep = (g.run.guildRep ?? 0) + 6; g.say('GREMIO', ['Contienes la brecha hasta que llegan los refuerzos.', reward(g, 'gold', 120 + g.p.level * 15), reward(g, 'consumable', 1), '+6 de reputación en el gremio'], 'good'); },
+  },
+  {
+    id: 'h_familia', context: 'home', title: 'Comida casera',
+    text: ['Tu familia se presenta sin avisar con una cazuela de comida casera.', '«Comes fatal desde que eres cazador.»'],
+    choices: [
+      { label: 'Comer con ellos', run: (g) => { g.addStress(-20); g.addTempMod('vit', 2, 3, 'Comida casera'); return ['Hacía mucho que no te sentabas a la mesa con ellos.', '−20 de estrés y +2 VIT durante 3 días']; } },
+      { label: 'Contarles lo de los portales', run: (g) => { g.resonance(3); g.addStress(-8); return ['Te escuchan en silencio. Al final tu madre te abraza fuerte.', '−8 de estrés']; } },
+    ],
+  },
+  {
+    id: 'h_azotea', context: 'home', title: 'Insomnio',
+    text: ['No consigues dormir. Subes a la azotea; la ciudad brilla y el aire es frío.'],
+    choices: [
+      { label: 'Entrenar bajo la luna', run: (g) => { g.addStress(4); return ['Repites tus movimientos hasta que te arden los brazos.', reward(g, 'stats', 1)]; } },
+      { label: 'Contemplar la ciudad', run: (g) => { g.addStress(-10); return ['Respiras hondo. Mañana será otro día. −10 de estrés']; } },
+    ],
+  },
 
   // ===================================================================
   // ENTRENAMIENTO

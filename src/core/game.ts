@@ -6,7 +6,7 @@
 
 import { AFFINITIES, AFFINITY_IDS, MASTERY_THRESHOLD, awakeningFor } from '../data/affinities';
 import { BASE_CLASSES, CLASSES, CLASS_REQ, HYBRIDS } from '../data/classes';
-import { CONSUMABLES, RARITY_INFO } from '../data/items';
+import { CONSUMABLES, MATERIALS, RARITY_INFO, SHOP_TIERS, shopTier } from '../data/items';
 import { SKILLS, skillsInPool } from '../data/skills';
 import { weeklyRule } from '../data/weekly';
 import type { HunterLook } from '../data/pixel';
@@ -950,6 +950,8 @@ export class Game {
       case 'pocion_m': this.heal(0.6); text = 'Recuperas un 60 % de vida.'; break;
       case 'pocion_l': this.heal(1); text = 'Recuperas toda la vida.'; break;
       case 'eter': this.heal(0, 0.5); text = 'Recuperas maná.'; break;
+      case 'eter_m': this.heal(0, 1); text = 'Recuperas todo el maná.'; break;
+      case 'tonico_m': this.run.buffs.tonico = 2; text = 'Tus dos próximos entrenamientos darán el doble de experiencia.'; break;
       case 'elixir': this.fullHeal(); text = 'Vida y maná al máximo.'; break;
       case 'tonico': this.run.buffs.tonico = 1; text = 'Tu próximo entrenamiento dará el doble de experiencia.'; break;
       case 'piedra_despertar': this.addStats({ fue: 1, agi: 1, int: 1, vit: 1, per: 1 }); text = '+1 a todos tus stats.'; break;
@@ -1508,14 +1510,15 @@ export class Game {
     const lines = ['Descansas en casa. Vida y maná al máximo.'];
     this.say('DESCANSO', lines, 'good');
     const evs = this.availableEvents('home');
-    if (evs.length && this.rng.chance(0.4)) this.startEvent(this.pickEvents(evs, 1)[0].id);
+    if (evs.length && this.rng.chance(0.5)) this.startEvent(this.pickEvents(evs, 1)[0].id);
   }
 
   private doTrain(id: string, impetus = false): void {
     // (compatibilidad: guardados antiguos llevaban el stat en vez del id)
     const t = TRAININGS.find((x) => x.id === id) ?? TRAININGS.find((x) => x.stat === id)!;
     const tonic = this.run.buffs.tonico ? 2 : 1;
-    delete this.run.buffs.tonico;
+    if ((this.run.buffs.tonico ?? 0) > 1) this.run.buffs.tonico--;
+    else delete this.run.buffs.tonico;
     // Primero inclinación y atributos; después el EXP (la subida a nivel 10 los tiene en cuenta)
     for (const [c, n] of Object.entries(t.incl)) this.p.inclination[c as BaseClassId] += n;
     const gains: Partial<Stats> = {};
@@ -2065,6 +2068,36 @@ export class Game {
     return `Forjas ${w.name}: lleva la técnica «${SKILLS[w.skill].name}».`;
   }
 
+  /**
+   * Materiales que vende el herrero a cambio de oro (otra salida para el oro y para no
+   * depender solo del botín). Mejores con los días y el rango; el núcleo, uno al día.
+   */
+  smithMaterials(): { id: string; price: number; left: boolean }[] {
+    const t = shopTier(this.run.day);
+    const ri = rankIndex(this.p.rank);
+    const dayMul = 1 + Math.max(0, this.run.day - 1) * 0.012;
+    const ids = ['esencia_e'];
+    if (t >= 1 || ri >= 2) ids.push('esencia_c');
+    if (t >= 2 || ri >= 4) ids.push('esencia_a');
+    if (this.run.day >= 10) ids.push('nucleo');
+    return ids.map((id) => ({
+      id,
+      price: Math.round(MATERIALS[id].price * (id === 'nucleo' ? 4 : 3) * dayMul * this.smithMul()),
+      left: id !== 'nucleo' || !this.run.usedToday.includes('nucleo_buy'),
+    }));
+  }
+
+  buyMaterial(id: string): string {
+    const m = this.smithMaterials().find((x) => x.id === id);
+    if (!m) return 'El herrero no tiene eso hoy.';
+    if (!m.left) return 'Hoy ya no le quedan núcleos.';
+    if (this.p.gold < m.price) return 'No tienes oro suficiente.';
+    this.p.gold -= m.price;
+    if (id === 'nucleo') this.run.usedToday.push('nucleo_buy');
+    this.addItem(makeMaterial(this.uid('i'), id, 1), true);
+    return `Compras ${MATERIALS[id].name.toLowerCase()} por ${m.price} de oro.`;
+  }
+
   /** Coste de encantar con una gema. */
   enchantCost(e: Equipment): number {
     return Math.round((60 + this.p.level * 6 + e.plus * 10) * this.smithMul());
@@ -2291,15 +2324,21 @@ export class Game {
 
   shopStock(): Item[] {
     if (!this.run.shopStock) {
-      const ids = ['pocion_s', 'pocion_m', 'eter', 'antidoto', 'bomba_humo', 'tonico', 'llave', 'piedra_retorno'];
+      // Cada línea vende su versión del tramo de días y la siguiente (más cara) si la hay.
+      const t = shopTier(this.run.day);
+      const ids = new Set<string>();
+      for (const line of SHOP_TIERS) {
+        ids.add(line[t]);
+        if (line[t + 1] && line[t + 1] !== line[t]) ids.add(line[t + 1]);
+      }
+      for (const id of ['bomba_humo', 'llave', 'piedra_retorno']) ids.add(id);
       const ri = rankIndex(this.p.rank);
-      if (ri >= 2) ids.push('pocion_l');
-      if (ri >= 3) ids.push('elixir');
-      if (ri >= 2 && this.rng.chance(0.3)) ids.push('pergamino_fuego');
-      const stock: Item[] = ids.map((id) => makeConsumable(this.uid('s'), id, 1));
-      stock.push(makeMaterial(this.uid('s'), 'esencia_e', 1));
-      if (ri >= 1) stock.push(makeMaterial(this.uid('s'), gemItemId(this.rng.pick(GEM_IDS)), 1));
-      if (ri >= 2) stock.push(makeMaterial(this.uid('s'), 'esencia_c', 1));
+      if (t >= 2 || ri >= 3) ids.add('elixir');
+      if ((t >= 1 || ri >= 2) && this.rng.chance(0.3)) ids.add('pergamino_fuego');
+      const stock: Item[] = [...ids].map((id) => makeConsumable(this.uid('s'), id, 1));
+      stock.push(makeMaterial(this.uid('s'), t >= 2 ? 'esencia_c' : 'esencia_e', 1));
+      if (ri >= 1 || t >= 1) stock.push(makeMaterial(this.uid('s'), gemItemId(this.rng.pick(GEM_IDS)), 1));
+      if (t >= 1 || ri >= 2) stock.push(makeMaterial(this.uid('s'), t >= 2 ? 'esencia_a' : 'esencia_c', 1));
       for (let i = 0; i < 2; i++) {
         stock.push(makeEquipment(this.rng, this.uid('s'), this.p.level, this.rng.chance(0.25) ? 'raro' : 'comun', { prefer: this.topInclination() }));
       }
@@ -2308,8 +2347,58 @@ export class Game {
     return this.run.shopStock;
   }
 
+  /**
+   * Oferta del día: un objeto especial que cambia cada día. Lo que sale depende de la
+   * suerte (tu PER sube la probabilidad de lo bueno) y sale un 15 % más barato de lo normal.
+   */
+  dailyOffer(): NonNullable<RunState['dailyOffer']> {
+    const cur = this.run.dailyOffer;
+    if (cur && cur.day === this.run.day) return cur;
+    const luck = Math.min(1.5, totalStats(this.p).per / 60);
+    const t = shopTier(this.run.day);
+    const bestPot = SHOP_TIERS[0][t];
+    const lv = this.p.level;
+    const pool: { w: number; good: number; tag: string; make: () => Item }[] = [
+      { w: 10, good: 0, tag: 'Lote de pociones', make: () => makeConsumable(this.uid('o'), bestPot, 3) },
+      { w: 8, good: 0, tag: 'Lote de éter', make: () => makeConsumable(this.uid('o'), SHOP_TIERS[1][t], 3) },
+      { w: 7, good: 0, tag: 'Material de forja', make: () => makeMaterial(this.uid('o'), t >= 2 ? 'esencia_a' : t >= 1 ? 'esencia_c' : 'esencia_e', 4) },
+      { w: 6, good: 1, tag: 'Tónicos', make: () => makeConsumable(this.uid('o'), 'tonico_m', 2) },
+      { w: 6, good: 1, tag: 'Gema pulida', make: () => makeMaterial(this.uid('o'), gemItemId(this.rng.pick(GEM_IDS), true), 1) },
+      { w: 5, good: 1, tag: 'Núcleo de jefe', make: () => makeMaterial(this.uid('o'), 'nucleo', 1) },
+      { w: 5, good: 1, tag: 'Equipo épico', make: () => makeEquipment(this.rng, this.uid('o'), lv + 2, 'epico', { prefer: this.topInclination() }) },
+      { w: 3, good: 2, tag: 'Elixires', make: () => makeConsumable(this.uid('o'), 'elixir', 2) },
+      { w: 3, good: 2, tag: 'Piedra del despertar', make: () => makeConsumable(this.uid('o'), 'piedra_despertar', 1) },
+      { w: 2, good: 2, tag: 'Pergamino de resurrección', make: () => makeConsumable(this.uid('o'), 'resurreccion', 1) },
+      { w: 1.5, good: 3, tag: 'Equipo legendario', make: () => makeEquipment(this.rng, this.uid('o'), lv + 3, 'legendario', { prefer: this.topInclination() }) },
+      { w: 0.8, good: 3, tag: 'Runa elemental', make: () => makeConsumable(this.uid('o'), 'runa_afinidad', 1) },
+    ];
+    const pick = this.rng.weighted(pool.map((p) => ({ value: p, weight: p.w * (1 + p.good * luck * 0.6) })));
+    const item = pick.make();
+    const qty = item.kind === 'equipo' ? 1 : item.qty;
+    const one = item.kind === 'equipo' ? item : { ...item, qty: 1 };
+    const offer = { day: this.run.day, item, price: Math.round(this.priceOf(one) * qty * 0.85), tag: pick.tag };
+    this.run.dailyOffer = offer;
+    return offer;
+  }
+
+  offerPrice(): number {
+    return this.dailyOffer().price;
+  }
+
+  buyOffer(): string {
+    const o = this.dailyOffer();
+    if (o.sold) return 'La oferta de hoy ya está vendida.';
+    if (this.p.gold < o.price) return 'No tienes oro suficiente.';
+    if (!this.canAdd(o.item)) return 'No te cabe: haz hueco primero.';
+    this.p.gold -= o.price;
+    o.sold = true;
+    this.addItem({ ...o.item, uid: this.uid('i') } as Item);
+    return `Compras la oferta del día: ${itemName(o.item)}${o.item.kind !== 'equipo' && o.item.qty > 1 ? ` ×${o.item.qty}` : ''} por ${o.price} de oro.`;
+  }
+
   priceOf(it: Item): number {
-    const m = (1.3 + rankIndex(this.p.rank) * 0.08) * (this.pact('precios') ? 1.25 : 1) * (this.p.blessings?.includes('w_avaricia') ? 2 : 1) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1);
+    // Los precios suben con el rango y con los días (hasta ~+40 % el día 35).
+    const m = (1.3 + rankIndex(this.p.rank) * 0.08) * (1 + Math.max(0, this.run.day - 1) * 0.012) * (this.pact('precios') ? 1.25 : 1) * (this.p.blessings?.includes('w_avaricia') ? 2 : 1) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1);
     if (it.kind === 'consumible') return Math.round(CONSUMABLES[it.id].price * m);
     if (it.kind === 'equipo') return Math.round(it.value * 2.6 * m);
     return Math.round(itemValue(it) * 2 * m);
@@ -2364,6 +2453,7 @@ export class Game {
     this.run.merchantStock = undefined;
     this.run.smithToday = undefined;
     this.shopStock();
+    this.dailyOffer();
     this.smith();
     this.run.merchantHere = this.rng.chance(merchantChance);
     if (this.run.merchantHere) this.merchantStock();

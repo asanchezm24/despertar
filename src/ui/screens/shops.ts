@@ -2,7 +2,7 @@ import { h } from '../dom';
 import { itemRow, itemIconEl, panel, btn } from '../components';
 import { toast } from '../system-window';
 import { itemName } from '../../core/loot';
-import { RARITY_INFO, MATERIALS } from '../../data/items';
+import { RARITY_INFO, MATERIALS, shopTier } from '../../data/items';
 import type { Game } from '../../core/game';
 import { GEMS } from '../../data/gems';
 import { WEAPON_EFFECTS } from '../../data/progression';
@@ -27,12 +27,24 @@ function result(msg: string): void {
   toast(msg);
 }
 
+/** Oferta del día: un objeto especial que cambia cada día (tu PER mejora lo que sale). */
+function offerPanel(app: App, g: Game): HTMLElement {
+  const o = g.dailyOffer();
+  const qty = o.item.kind !== 'equipo' && o.item.qty > 1 ? ` ×${o.item.qty}` : '';
+  return panel(`✨ Oferta del día · ${o.tag}`,
+    o.sold
+      ? h('p', { class: 'note' }, 'Ya la has comprado. Mañana habrá otra.')
+      : itemRow(o.item, { right: h('button', { class: 'mini-btn', disabled: g.p.gold < o.price || !g.canAdd(o.item), onclick: () => { let m = ''; app.act((gg) => { m = gg.buyOffer(); markUsed(gg, 'shop'); }); result(m); } }, `🪙${o.price}`) }),
+    o.sold ? null : h('p', { class: 'note' }, `${qty ? `Lote${qty}. ` : ''}Un 15 % más barata que su precio normal. Con más PER salen ofertas mejores.`));
+}
+
 export function shopScreen(app: App, g: Game): HTMLElement {
   const stock = g.shopStock();
   const sellable = g.p.bag;
   return h('main', { class: 'screen screen-top' },
     head(app, '🧪 Tienda de la Asociación', g),
-    panel('Comprar', ...stock.map((it) => itemRow(it, { right: h('button', { class: 'mini-btn', disabled: g.p.gold < g.priceOf(it) || !g.canAdd(it), onclick: () => { let m = ''; app.act((gg) => { m = gg.buy(it); markUsed(gg, 'shop'); }); result(m); } }, `🪙${g.priceOf(it)}`) }))),
+    offerPanel(app, g),
+    panel(`Comprar · ${['género básico', 'género mejorado', 'género de élite'][shopTier(g.run.day)]}`, ...stock.map((it) => itemRow(it, { right: h('button', { class: 'mini-btn', disabled: g.p.gold < g.priceOf(it) || !g.canAdd(it), onclick: () => { let m = ''; app.act((gg) => { m = gg.buy(it); markUsed(gg, 'shop'); }); result(m); } }, `🪙${g.priceOf(it)}`) }))),
     panel('Vender', ...(sellable.length ? sellable.map((it) => itemRow(it, { right: h('button', { class: 'mini-btn', onclick: () => { let m = ''; app.act((gg) => { m = gg.sell(it.uid); }); result(m); } }, 'Vender') })) : [h('p', { class: 'note' }, 'No tienes nada que vender.')])),
   );
 }
@@ -95,6 +107,8 @@ export function smithScreen(app: App, g: Game): HTMLElement {
       ...(all.length ? all.map((e) => itemRow(e, { onClick: () => { smithSel = e.uid; fuseSel = null; sfx.click(); app.render(); } })) : [h('p', { class: 'note' }, 'No tienes equipo.')])),
     polish.length ? panel('💎 Pulir gemas', h('p', { class: 'note' }, 'Tres gemas iguales → una pulida (el efecto en el arma es un 60 % más probable y fuerte).'),
       ...polish.map((gm) => btn(`Pulir ${GEMS[gm.effect].name.toLowerCase()} (×${gm.qty})`, () => run((gg) => gg.polishGem(gm.effect)), { variant: 'ghost', hint: `🪙${g.polishCost()} · 3 gemas`, disabled: g.p.gold < g.polishCost() }))) : null,
+    panel('📦 Materiales', h('p', { class: 'note' }, 'El herrero te vende materiales de mejora por oro. El núcleo de jefe, solo uno al día.'),
+      ...g.smithMaterials().map((m) => btn(`${MATERIALS[m.id].icon} ${MATERIALS[m.id].name} (tienes ${g.countItem(m.id)})`, () => run((gg) => gg.buyMaterial(m.id)), { variant: 'ghost', hint: m.left ? `🪙${m.price}` : 'agotado hoy', disabled: !m.left || g.p.gold < m.price }))),
     panel('🔥 Forja', h('p', { class: 'note' }, `Funde un núcleo de jefe en un arma nueva de tu afinidad con una técnica propia (se usa en combate mientras la lleves).`),
       btn('Forjar arma', () => run((gg) => gg.forge()), { hint: `🪙${g.forgeCost().gold} · ${g.forgeCost().mats.map(([m, n]) => `${MATERIALS[m].icon}×${n}`).join(' ')}`, disabled: g.p.gold < g.forgeCost().gold || g.forgeCost().mats.some(([m, n]) => g.countItem(m) < n) })),
   );

@@ -68,6 +68,9 @@ export const CONSUMABLES: Record<string, ConsumableDef> = {
   pocion_m: { id: 'pocion_m', name: 'Poción', icon: '🧪', desc: 'Cura un 60 % de vida.', price: 60, use: 'both', rarity: 'raro' },
   pocion_l: { id: 'pocion_l', name: 'Poción mayor', icon: '⚗️', desc: 'Cura toda la vida.', price: 140, use: 'both', rarity: 'epico' },
   eter: { id: 'eter', name: 'Éter', icon: '🔷', desc: 'Recupera un 50 % de maná.', price: 45, use: 'both', rarity: 'comun' },
+  eter_m: { id: 'eter_m', name: 'Éter concentrado', icon: '🔷', desc: 'Recupera todo el maná.', price: 110, use: 'both', rarity: 'raro' },
+  panacea: { id: 'panacea', name: 'Panacea', icon: '🌿', desc: 'Elimina estados negativos y cura un 25 % de vida.', price: 85, use: 'combat', rarity: 'raro' },
+  tonico_m: { id: 'tonico_m', name: 'Tónico de élite', icon: '🥤', desc: 'Tus dos próximos entrenamientos dan el doble de experiencia.', price: 120, use: 'field', rarity: 'raro' },
   elixir: { id: 'elixir', name: 'Elixir', icon: '💎', desc: 'Recupera toda la vida y el maná.', price: 260, use: 'both', rarity: 'legendario' },
   antidoto: { id: 'antidoto', name: 'Purificador', icon: '🌿', desc: 'Elimina estados negativos.', price: 30, use: 'combat', rarity: 'comun' },
   pergamino_fuego: { id: 'pergamino_fuego', name: 'Pergamino de llamas', icon: '📜', desc: 'Daño a todos los enemigos.', price: 80, use: 'combat', rarity: 'raro' },
@@ -79,6 +82,21 @@ export const CONSUMABLES: Record<string, ConsumableDef> = {
   runa_afinidad: { id: 'runa_afinidad', name: 'Runa elemental', icon: '🔮', desc: 'Despierta una afinidad nueva al azar.', price: 600, use: 'field', rarity: 'mitico' },
   piedra_despertar: { id: 'piedra_despertar', name: 'Piedra del despertar', icon: '💠', desc: '+1 a todos tus stats.', price: 350, use: 'field', rarity: 'epico' },
 };
+
+/**
+ * Lo que vende la tienda mejora con los días: lo básico desaparece y llega lo bueno, más caro.
+ * Tramos: días 1–11, 12–23 y 24 en adelante.
+ */
+export const SHOP_TIERS: string[][] = [
+  ['pocion_s', 'pocion_m', 'pocion_l'],
+  ['eter', 'eter_m', 'eter_m'],
+  ['antidoto', 'panacea', 'panacea'],
+  ['tonico', 'tonico_m', 'tonico_m'],
+];
+
+export function shopTier(day: number): number {
+  return day >= 24 ? 2 : day >= 12 ? 1 : 0;
+}
 
 export const MATERIALS: Record<string, { id: string; name: string; icon: string; desc: string; price: number }> = {
   esencia_e: { id: 'esencia_e', name: 'Esencia menor', icon: '🔹', desc: 'Material de portales E–D.', price: 8 },

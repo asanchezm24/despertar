@@ -81,4 +81,38 @@ describe('correcciones de la revisión 3', () => {
     const inf = [g.enchantCost(w), g.polishCost(), g.forgeCost().gold];
     inf.forEach((v, i) => expect(v).toBeGreaterThan(base[i]));
   });
+
+  it('la tienda mejora con los días y sube precios', () => {
+    const g = newGame();
+    const ids = () => g.shopStock().filter((i) => i.kind === 'consumible').map((i) => i.id);
+    expect(ids()).toContain('pocion_s');
+    const p1 = g.priceOf(g.shopStock().find((i) => i.id === 'pocion_m')!);
+    g.run.day = 24;
+    g.run.shopStock = undefined;
+    expect(ids()).not.toContain('pocion_s');
+    expect(ids()).toContain('pocion_l');
+    expect(g.priceOf(g.shopStock().find((i) => i.id === 'pocion_l')!)).toBeGreaterThan(p1);
+  });
+
+  it('la oferta del día es fija en el día y se compra una vez', () => {
+    const g = newGame();
+    g.p.gold = 99999;
+    const a = g.dailyOffer();
+    expect(g.dailyOffer()).toBe(a);
+    g.buyOffer();
+    expect(g.dailyOffer().sold).toBe(true);
+    expect(g.buyOffer()).toContain('vendida');
+    g.run.day++;
+    expect(g.dailyOffer()).not.toBe(a);
+  });
+
+  it('el herrero vende materiales y solo un núcleo al día', () => {
+    const g = newGame();
+    g.p.gold = 99999;
+    g.run.day = 12;
+    expect(g.smithMaterials().map((m) => m.id)).toContain('nucleo');
+    g.buyMaterial('nucleo');
+    expect(g.countItem('nucleo')).toBe(1);
+    expect(g.buyMaterial('nucleo')).toContain('núcleos');
+  });
 });

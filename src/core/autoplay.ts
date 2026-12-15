@@ -227,11 +227,15 @@ function stepRest(g: Game, rng: Rng): void {
       return;
     }
     // Comprar pociones si hay oro
-    if (g.p.gold > 200 && g.countItem('pocion_m') < 3 && !r.usedToday.includes('shop')) {
+    const pots = ['pocion_s', 'pocion_m', 'pocion_l'].reduce((n, id) => n + g.countItem(id), 0);
+    if (g.p.gold > 200 && pots < 3 && !r.usedToday.includes('shop')) {
       r.usedToday.push('shop');
       const stock = g.shopStock();
-      const pot = stock.find((s) => s.kind === 'consumible' && s.id === 'pocion_m');
+      // La mejor poción que pueda pagar con holgura.
+      const pot = ['pocion_l', 'pocion_m', 'pocion_s'].map((id) => stock.find((s) => s.kind === 'consumible' && s.id === id)).find((it) => it && g.priceOf(it) * 2 < g.p.gold);
       if (pot) g.buy(pot);
+      const offer = g.dailyOffer();
+      if (offer && !offer.sold && g.p.gold > g.offerPrice() * 3) g.buyOffer();
     }
     // Equipar lo mejor que haya en la bolsa (por valor)
     for (const it of [...g.p.bag]) {

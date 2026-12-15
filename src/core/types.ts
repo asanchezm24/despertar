@@ -366,6 +366,8 @@ export interface RunState {
   uidCounter: number;
   /** Escena de mercader/tienda generada para hoy. */
   shopStock?: Item[];
+  /** Oferta del día de la tienda (cambia cada día; la suerte —PER— mejora lo que sale). */
+  dailyOffer?: { day: number; item: Item; price: number; sold?: boolean; tag: string };
   merchantStock?: { id: string; item: Item; claimed: Rarity; fake: boolean; price: number; notice: number }[];
   /** El mercader ambulante está hoy (o en este santuario). */
   merchantHere?: boolean;
