@@ -114,7 +114,10 @@ function tint(look: HunterLook, file: string): Promise<string> {
 
 /** Cazador (jugador o compañero) teñido con su aspecto; usa la lámina de su arma si existe. */
 export function hunterBox(look: HunterLook, weaponBase?: string, scale = 1): HTMLElement | null {
-  const id = weaponBase && M[`cazador_${weaponBase}`] ? `cazador_${weaponBase}` : 'cazador';
+  // Armas sin lámina propia: la más parecida (los cetros y grimorios son de mago).
+  const alias: Record<string, string> = { cetro: 'baculo', grimorio: 'baculo', hacha: 'espada' };
+  const w = weaponBase ? alias[weaponBase] ?? weaponBase : '';
+  const id = [`cazador_${w}`, 'cazador_espada', 'cazador'].find((k) => M[k])!;
   const e = M[id];
   if (!e) return null;
   return drawnBox(id, 'right', scale, e.mask ? (file) => tint(look, file) : undefined);

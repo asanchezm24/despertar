@@ -53,6 +53,29 @@ function shadowRecipe(w, h, rgba) {
   return out;
 }
 
+/** Quita trozos sueltos (la punta del arma del fotograma vecino): deja las piezas grandes. */
+function dropFragments(w, h, buf) {
+  const lab = new Int32Array(w * h).fill(-1);
+  const sizes = [];
+  for (let i = 0; i < w * h; i++) {
+    if (lab[i] >= 0 || !buf[i * 4 + 3]) continue;
+    const id = sizes.length, st = [i];
+    lab[i] = id; let n = 0;
+    while (st.length) {
+      const j = st.pop(); n++;
+      const x = j % w, y = (j / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy, k = ny * w + nx;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || lab[k] >= 0 || !buf[k * 4 + 3]) continue;
+        lab[k] = id; st.push(k);
+      }
+    }
+    sizes.push(n);
+  }
+  const big = Math.max(...sizes);
+  for (let i = 0; i < w * h; i++) if (lab[i] >= 0 && sizes[lab[i]] < big * 0.06) buf[i * 4 + 3] = 0;
+}
+
 function firstFrame(st, w, h) {
   const buf = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) st.rgba.copy(buf, y * w * 4, y * w * st.n * 4, (y * w * st.n + w) * 4);
@@ -70,7 +93,7 @@ function feet(w, h, rgba) {
  * Lámina de poses: separa filas (una por animación) y fotogramas por los huecos vacíos,
  * y los alinea por los pies en un lienzo común.
  */
-function cutSheet(r, rowNames, gap = 3) {
+function cutSheet(r, rowNames, gap = 3, expect = null) {
   const { w, h, rgba } = r;
   const op = (x, y) => rgba[(y * w + x) * 4 + 3] > 0;
   const spans = (n, has) => {
@@ -85,15 +108,30 @@ function cutSheet(r, rowNames, gap = 3) {
   const rows = spans(h, (y) => { for (let x = 0; x < w; x++) if (op(x, y)) return true; return false; }).filter(([a, b]) => b - a > 6);
   const anims = {};
   rows.slice(0, rowNames.length).forEach(([y0, y1], ri) => {
-    const cols = spans(w, (x) => { for (let y = y0; y <= y1; y++) if (op(x, y)) return true; return false; }).filter(([a, b]) => b - a > 3);
+    const colCount = (x) => { let n = 0; for (let y = y0; y <= y1; y++) if (op(x, y)) n++; return n; };
+    const cols = spans(w, (x) => colCount(x) > 0).filter(([a, b]) => b - a > 3);
+    // Si dos poses se tocan (una espada que llega a la siguiente), se parte el tramo más
+    // ancho por su columna más vacía hasta tener los fotogramas esperados.
+    const want = expect?.[ri] ?? 0;
+    while (want && cols.length < want) {
+      let wi = 0;
+      cols.forEach((c, i) => { if (c[1] - c[0] > cols[wi][1] - cols[wi][0]) wi = i; });
+      const [a0, a1] = cols[wi];
+      let cut = -1, best = 1e9;
+      for (let x = a0 + Math.floor((a1 - a0) * 0.3); x <= a0 + Math.ceil((a1 - a0) * 0.7); x++) { const n = colCount(x); if (n < best) { best = n; cut = x; } }
+      if (cut < 0) break;
+      cols.splice(wi, 1, [a0, cut - 1], [cut + 1, a1]);
+    }
     const frames = cols.map(([x0, x1]) => {
       let top = y1, bot = y0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (op(x, y)) { top = Math.min(top, y); bot = Math.max(bot, y); }
       const fw = x1 - x0 + 1, fh = bot - top + 1;
       const buf = Buffer.alloc(fw * fh * 4);
       for (let y = 0; y < fh; y++) rgba.copy(buf, y * fw * 4, ((top + y) * w + x0) * 4, ((top + y) * w + x1 + 1) * 4);
+      dropFragments(fw, fh, buf);
       return { w: fw, h: fh, rgba: buf, ax: feet(fw, fh, buf) };
     });
+    if (process.env.DEBUG) console.log(rowNames[ri], frames.map((f) => `${f.w}x${f.h}`).join(" "));
     anims[rowNames[ri]] = frames;
   });
   // Lienzo común: el más ancho a cada lado del ancla de los pies y el más alto.
@@ -117,9 +155,9 @@ for (const [id, c] of Object.entries(cfg)) {
   if (c.sheet) {
     const src = `art/raw/combate/${c.sheet}`;
     if (!existsSync(src)) { console.warn(`${id}: falta ${src}`); continue; }
-    const r = await pixelize(src, { min: c.min, max: c.max, colors: c.colors ?? 32 });
+    const r = await pixelize(src, { min: c.min, max: c.max, pitch: c.pitch, colors: c.colors ?? 32 });
     const names = c.rows ?? ['idle', 'attack', 'hit'];
-    const sh = cutSheet(r, names, c.gap ?? 3);
+    const sh = cutSheet(r, names, c.gap ?? 3, c.frames ?? [4, 6, 3]);
     const entry = { w: sh.w, h: sh.h, ax: sh.ax, faces: c.faces, scale: c.scale, anims: {} };
     for (const [name, st] of Object.entries(sh.strips)) {
       const sw = sh.w * st.n;
@@ -129,7 +167,7 @@ for (const [id, c] of Object.entries(cfg)) {
     }
     if (c.masks === 'hunter') entry.mask = true;
     // Primer fotograma de la guardia como imagen fija (bestiario, sin movimiento).
-    built[id] = { w: sh.w, h: sh.h, rgba: firstFrame(sh.strips[names[0]], sh.w, sh.h) };
+    built[id] = { w: sh.w, h: sh.h, rgba: firstFrame(sh.strips[names[0]], sh.w, sh.h), strips: sh.strips, entry };
     await sharp(built[id].rgba, { raw: { width: sh.w, height: sh.h, channels: 4 } }).png({ palette: true, colors: 64 }).toFile(`${OUT}/${id}.png`);
     manifest[id] = entry;
     console.log(`${id}: lámina ${sh.w}×${sh.h} · ${Object.entries(sh.strips).map(([n, s]) => `${n} ${s.n}`).join(', ')}`);
@@ -137,6 +175,21 @@ for (const [id, c] of Object.entries(cfg)) {
   }
   if (id.startsWith('_')) continue;
   let r;
+  if (c.from && built[c.from]?.strips) {
+    // Derivado de una lámina: se recolorean todas las tiras.
+    const b = built[c.from];
+    const recolor = (w, h, px) => (c.recipe === 'shadow' ? shadowRecipe(w, h, px) : px);
+    const entry = { ...b.entry, faces: c.faces ?? b.entry.faces, scale: c.scale ?? b.entry.scale, mask: undefined, anims: {} };
+    for (const [name, st] of Object.entries(b.strips)) {
+      const sw = b.w * st.n;
+      await sharp(recolor(sw, b.h, st.rgba), { raw: { width: sw, height: b.h, channels: 4 } }).png({ palette: true, colors: 64 }).toFile(`${OUT}/${id}.${name}.png`);
+      entry.anims[name] = b.entry.anims[name];
+    }
+    await sharp(recolor(b.w, b.h, b.rgba), { raw: { width: b.w, height: b.h, channels: 4 } }).png({ palette: true, colors: 64 }).toFile(`${OUT}/${id}.png`);
+    manifest[id] = entry;
+    console.log(`${id}: derivado de la lámina ${c.from}`);
+    continue;
+  }
   if (c.from) {
     const b = built[c.from];
     if (!b) { console.warn(`${id}: falta ${c.from}`); continue; }
@@ -144,7 +197,7 @@ for (const [id, c] of Object.entries(cfg)) {
   } else {
     const src = `art/raw/combate/${c.src}`;
     if (!existsSync(src)) { console.warn(`${id}: falta ${src}`); continue; }
-    r = await pixelize(src, { min: c.min, max: c.max, colors: c.colors ?? 24 });
+    r = await pixelize(src, { min: c.min, max: c.max, pitch: c.pitch, colors: c.colors ?? 24 });
   }
   built[id] = r;
   await sharp(r.rgba, { raw: { width: r.w, height: r.h, channels: 4 } }).png({ palette: true, colors: 64 }).toFile(`${OUT}/${id}.png`);

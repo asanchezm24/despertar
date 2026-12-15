@@ -6,18 +6,238 @@
     "faces": "right",
     "mask": true
   },
-  "jefe_caballero": {
-    "w": 206,
-    "h": 176,
-    "ax": 111,
+  "cazador_espada": {
+    "w": 163,
+    "h": 123,
+    "ax": 52,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    },
+    "mask": true
+  },
+  "goblin": {
+    "w": 205,
+    "h": 121,
+    "ax": 112,
     "faces": "left",
-    "scale": 0.8
+    "scale": 0.8,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "lobo_colmillo": {
+    "w": 182,
+    "h": 90,
+    "ax": 102,
+    "faces": "left",
+    "scale": 0.95,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "elfo_hielo": {
+    "w": 153,
+    "h": 115,
+    "ax": 119,
+    "faces": "left",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "jefe_caballero": {
+    "w": 176,
+    "h": 126,
+    "ax": 65,
+    "faces": "right",
+    "scale": 1.25,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
   },
   "sombra_caballero_rojo": {
-    "w": 206,
-    "h": 176,
-    "ax": 111,
+    "w": 176,
+    "h": 126,
+    "ax": 65,
+    "faces": "right",
+    "scale": 1.1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "jefe_hormiga": {
+    "w": 139,
+    "h": 131,
+    "ax": 24,
     "faces": "left",
-    "scale": 0.7
+    "scale": 1.25,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "sombra_hormiga": {
+    "w": 139,
+    "h": 131,
+    "ax": 24,
+    "faces": "left",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "gran_portal": {
+    "w": 139,
+    "h": 126,
+    "ax": 98,
+    "faces": "left",
+    "scale": 1.35,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "cazador_daga": {
+    "w": 158,
+    "h": 128,
+    "ax": 58,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    },
+    "mask": true
+  },
+  "cazador_baculo": {
+    "w": 188,
+    "h": 131,
+    "ax": 76,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    },
+    "mask": true
   }
 }

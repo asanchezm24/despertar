@@ -13,6 +13,11 @@ Si Gemini solo da una imagen suelta, también sirve: entra en el juego sin anima
 
 ---
 
+**Lo aprendido en la tanda 1 (15/12/2026):**
+- Gemini (Nano Banana) devuelve un JPEG de 2720 × 1530 con píxeles de unos 3,4 px. En `art/combate.json` va `"pitch": 3.4` y `"gap": 2`.
+- No siempre respeta la orientación pedida. Se mira la lámina y se pone `faces` según hacia dónde mire de verdad: el juego lo voltea.
+- Si dos poses se tocan, el script corta por la columna más vacía. Los trozos sueltos del arma vecina se borran solos.
+
 ## Bloque de estilo (siempre)
 
 ```

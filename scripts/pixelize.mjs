@@ -45,8 +45,10 @@ function bestPitch(e) {
   const max = Math.max(...res.map((r) => r.sc));
   return res.find((r) => r.sc >= max * 0.9);
 }
-const bx = bestPitch(edges(true));
-const by = bestPitch(edges(false));
+// Con --pitch se fija el tamaño del píxel (imágenes JPEG o con píxeles irregulares).
+const forced = opt('--pitch', 0);
+const bx = forced ? { p: forced, ph: 0 } : bestPitch(edges(true));
+const by = forced ? { p: forced, ph: 0 } : bestPitch(edges(false));
 const pitch = (bx.p + by.p) / 2;
 if (o.verbose) console.error(`pitch x ${bx.p.toFixed(2)} ph ${bx.ph} · y ${by.p.toFixed(2)} ph ${by.ph}`);
 
@@ -82,6 +84,40 @@ while (stack.length) {
   stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
 }
 
+// 3a) Fondo encerrado (dentro de un anillo, entre brazo y cuerpo): zonas blancas grandes.
+{
+  const white = (c) => c[0] > 232 && c[1] > 232 && c[2] > 232;
+  const seen = cells.map((r) => r.map(() => false));
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    if (seen[y][x] || trans[y][x] || !white(cells[y][x])) continue;
+    const reg = [], st = [[x, y]];
+    seen[y][x] = true;
+    while (st.length) {
+      const [cx, cy] = st.pop();
+      reg.push([cx, cy]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh || seen[ny][nx] || trans[ny][nx] || !white(cells[ny][nx])) continue;
+        seen[ny][nx] = true; st.push([nx, ny]);
+      }
+    }
+    if (reg.length >= (o.holeMin ?? 10)) for (const [rx, ry] of reg) trans[ry][rx] = true;
+  }
+}
+
+// 3b) Halo: píxeles claros y grises pegados al fondo (antialias o JPEG) → transparentes.
+for (let pass = 0; pass < 2; pass++) {
+  const kill = [];
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    if (trans[y][x]) continue;
+    const c = cells[y][x];
+    const mn = Math.min(c[0], c[1], c[2]), mx = Math.max(c[0], c[1], c[2]);
+    if (mn < 165 || mx - mn > 40) continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => trans[y + dy]?.[x + dx])) kill.push([x, y]);
+  }
+  for (const [x, y] of kill) trans[y][x] = true;
+}
+
 // 4) Paleta: k-medias sobre los colores del sprite.
 const cols = [];
 cells.forEach((r, y) => r.forEach((c, x) => { if (!trans[y][x]) cols.push(c); }));
@@ -112,7 +148,7 @@ return { w: ow, h: oh, rgba: buf, pitch };
 if (import.meta.url === `file://${process.argv[1]}`) {
   const a = process.argv.slice(2);
   const num = (k, d) => { const i = a.indexOf(k); return i >= 0 ? Number(a[i + 1]) : d; };
-  const r = await pixelize(a[0], { min: num('--min', 6), max: num('--max', 14), colors: num('--colors', 24), verbose: true });
+  const r = await pixelize(a[0], { min: num('--min', 6), max: num('--max', 14), pitch: num('--pitch', 0), colors: num('--colors', 24), verbose: true });
   await sharp(r.rgba, { raw: { width: r.w, height: r.h, channels: 4 } }).png().toFile(a[1]);
   console.log(JSON.stringify({ w: r.w, h: r.h, pitch: +r.pitch.toFixed(2) }));
 }

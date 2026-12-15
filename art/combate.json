@@ -5,19 +5,83 @@
     "min": 7,
     "max": 12,
     "faces": "right",
-    "masks": "hunter"
+    "masks": "hunter",
+    "_doc": "imagen suelta de Codex: respaldo para armas sin lámina"
+  },
+  "cazador_espada": {
+    "sheet": "cazador_espada.jpeg",
+    "pitch": 3.4,
+    "faces": "right",
+    "masks": "hunter",
+    "scale": 1.0,
+    "gap": 2
+  },
+  "goblin": {
+    "sheet": "goblin.jpeg",
+    "pitch": 3.4,
+    "faces": "left",
+    "scale": 0.8,
+    "gap": 2
+  },
+  "lobo_colmillo": {
+    "sheet": "lobo_colmillo.jpeg",
+    "pitch": 3.4,
+    "faces": "left",
+    "scale": 0.95,
+    "gap": 2
+  },
+  "elfo_hielo": {
+    "sheet": "elfo_hielo.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
   },
   "jefe_caballero": {
-    "src": "jefe_caballero.webp",
-    "min": 5.6,
-    "max": 8,
-    "faces": "left",
-    "scale": 0.8
+    "sheet": "jefe_caballero_sheet.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.25
   },
   "sombra_caballero_rojo": {
     "from": "jefe_caballero",
     "recipe": "shadow",
+    "scale": 1.1
+  },
+  "jefe_hormiga": {
+    "sheet": "jefe_hormiga.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
     "faces": "left",
-    "scale": 0.7
+    "scale": 1.25
+  },
+  "sombra_hormiga": {
+    "from": "jefe_hormiga",
+    "recipe": "shadow",
+    "scale": 1.0
+  },
+  "gran_portal": {
+    "sheet": "gran_portal.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.35
+  },
+  "cazador_daga": {
+    "sheet": "cazador_daga.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "masks": "hunter",
+    "scale": 1.0
+  },
+  "cazador_baculo": {
+    "sheet": "cazador_baculo.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "masks": "hunter",
+    "scale": 1.0
   }
 }
