@@ -15,7 +15,7 @@ export function defaultMeta(): Meta {
     legacyFloor: 0,
     history: [],
     titles: [],
-    settings: { sound: true, haptics: true, textSpeed: 18 },
+    settings: { sound: true, haptics: true, textSpeed: 18, pixelArt: true },
     threatMax: 0,
     recipes: [],
     weak: {},

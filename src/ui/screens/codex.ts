@@ -80,14 +80,14 @@ export function historyScreen(app: App): HTMLElement {
 
 export function settingsScreen(app: App): HTMLElement {
   const s = app.meta.settings;
-  const toggle = (label: string, key: 'sound' | 'haptics') => h('label', { class: 'toggle' },
+  const toggle = (label: string, key: 'sound' | 'haptics' | 'pixelArt') => h('label', { class: 'toggle' },
     h('span', {}, label),
-    h('input', { type: 'checkbox', checked: s[key], onchange: (e: Event) => { s[key] = (e.target as HTMLInputElement).checked; app.saveMeta(); app.applySettings(); } }));
+    h('input', { type: 'checkbox', checked: s[key] !== false, onchange: (e: Event) => { s[key] = (e.target as HTMLInputElement).checked; app.saveMeta(); app.applySettings(); } }));
   const speed = h('select', { class: 'text-input', onchange: (e: Event) => { s.textSpeed = Number((e.target as HTMLSelectElement).value); app.saveMeta(); } },
     ...[[0, 'Instantáneo'], [10, 'Rápido'], [18, 'Normal'], [32, 'Lento']].map(([v, l]) => h('option', { value: v, selected: s.textSpeed === v }, String(l))));
   return h('main', { class: 'screen screen-top' },
     h('div', { class: 'overlay-head' }, h('h1', {}, '⚙ Ajustes'), btn('✕', () => close(app), { variant: 'ghost' })),
-    panel('Opciones', toggle('Sonido', 'sound'), toggle('Vibración', 'haptics'), h('label', { class: 'toggle' }, h('span', {}, 'Velocidad del texto'), speed)),
+    panel('Opciones', toggle('Sonido', 'sound'), toggle('Vibración', 'haptics'), toggle('Enemigos en pixel art (si no, ilustraciones)', 'pixelArt'), h('label', { class: 'toggle' }, h('span', {}, 'Velocidad del texto'), speed)),
     panel('Datos',
       h('p', { class: 'note' }, 'Todo se guarda en este dispositivo tras cada acción. Puedes copiar un código de seguridad para guardarlo fuera o pasarlo a otro dispositivo.'),
       btn('Copiar código de seguridad', async () => {

@@ -18,6 +18,8 @@ import { ENEMY_IMAGES, SUMMON_IMAGES, artUrl } from '../../data/art';
 import { enemyArt, enemyArtId, hasEnemyArt } from '../enemy-art';
 import { combatFeed } from '../feed';
 import { hasShadowSprite, hunterSprite, shadowSprite } from '../pixel-art';
+import { enemySpriteFor } from '../../data/pixel-enemies';
+import { gridSvg } from '../../data/pixel';
 import { botCombatTurn } from '../../core/autoplay';
 
 /** «⚡ Resolver»: solo contra enemigos claramente inferiores (sin jefes ni élites). */
@@ -162,6 +164,21 @@ function summonArtUrl(refId: string): string | null {
   return null;
 }
 
+function pixelOn(g: Game): boolean {
+  return g.meta.settings.pixelArt !== false;
+}
+
+/** Sprite de píxeles del enemigo, escalado para caber en su hueco. */
+function enemyPixel(c: Combatant, size: number): HTMLElement {
+  const s = enemySpriteFor(c.refId, c.art, c.portrait === '📦')!;
+  const w = Math.max(...s.grid.map((r) => r.length));
+  const hh = s.grid.length;
+  const scale = Math.min(size * 1.15 / w, size / hh);
+  const el = h('div', { class: `enemy-art px-enemy idle${c.boss ? ' boss' : ''}`, style: `height:${size}px` });
+  el.innerHTML = gridSvg(s.grid, s.pal, scale);
+  return el;
+}
+
 function enemyCard(g: Game, c: Combatant, selected: boolean, onPick: () => void): HTMLElement {
   const dead = c.hp <= 0;
   const combat = g.run.combat!;
@@ -172,7 +189,9 @@ function enemyCard(g: Game, c: Combatant, selected: boolean, onPick: () => void)
     'button',
     { class: `enemy-card${selected ? ' selected' : ''}${dead ? ' dead' : ''}${c.boss ? ' boss' : ''} ${fx.get(c.uid) ?? ''}`, style: fxColor.get(c.uid) ? `--fx:${fxColor.get(c.uid)}` : undefined, onclick: dead ? undefined : onPick, disabled: dead },
     fx.get(c.uid)?.includes('fx-hit') ? h('span', { class: 'fx-spark' }) : null,
-    c.role === 'enemy' && c.portrait !== '📦' && hasEnemyArt(enemyArtId(c.refId, c.art), c.art ?? c.refId)
+    pixelOn(g) && enemySpriteFor(c.refId, c.art, c.portrait === '📦')
+      ? enemyPixel(c, combat.enemies.length >= 4 ? 50 : c.boss ? 84 : 62)
+      : c.role === 'enemy' && c.portrait !== '📦' && hasEnemyArt(enemyArtId(c.refId, c.art), c.art ?? c.refId)
       ? enemyArt(enemyArtId(c.refId, c.art), c.tags, !!c.boss, combat.enemies.length >= 4 ? 50 : c.boss ? 84 : 62, c.art ?? c.refId)
       : h('div', { class: 'enemy-icon' }, c.portrait ?? '👾'),
     floatNum(c.uid, c.hp),

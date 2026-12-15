@@ -490,7 +490,7 @@ export interface Meta {
   history: RunSummary[];
   /** Títulos permanentes (p. ej. piso 100 de la Torre). */
   titles: string[];
-  settings: { sound: boolean; haptics: boolean; textSpeed: number };
+  settings: { sound: boolean; haptics: boolean; textSpeed: number; pixelArt?: boolean };
   /** Grado de Amenaza máximo desbloqueado. */
   threatMax: number;
   /** Fusiones de ataques descubiertas (recetas). */

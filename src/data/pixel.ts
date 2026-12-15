@@ -276,7 +276,7 @@ export function gridSvg(grid: string[], palette: Record<string, string>, scale =
 // v aura · V aura clara · e ojos · c cresta/capa · r acento
 // ---------------------------------------------------------------------------
 
-const SHADOW_SOLDIER = [
+export const SHADOW_SOLDIER = [
   '',
   '..........v..v',
   '.........vVvvVv',
@@ -302,7 +302,7 @@ const SHADOW_SOLDIER = [
   '......v.v.....v.v',
 ];
 
-const SHADOW_KNIGHT = [
+export const SHADOW_KNIGHT = [
   '...........cc',
   '..........cccc',
   '.........kccck',
@@ -329,7 +329,7 @@ const SHADOW_KNIGHT = [
   '......v.v.....v.v',
 ];
 
-const SHADOW_TANK = [
+export const SHADOW_TANK = [
   '',
   '.......vV.....Vv',
   '......vk.......kv',
@@ -355,7 +355,7 @@ const SHADOW_TANK = [
   '...v.v..........v.v',
 ];
 
-const SHADOW_ANT = [
+export const SHADOW_ANT = [
   '.....k..........k',
   '......k........k',
   '.......k......k',
@@ -381,7 +381,7 @@ const SHADOW_ANT = [
   '....v.v........v.v',
 ];
 
-const SHADOW_WOLF = [
+export const SHADOW_WOLF = [
   '',
   '',
   '...k.k',
@@ -402,7 +402,7 @@ const SHADOW_WOLF = [
   '...v.v.v.........v.v.v',
 ];
 
-const SHADOW_DRAGON = [
+export const SHADOW_DRAGON = [
   '....kk..........................kk',
   '...kDdk........................kdDk',
   '..kDddk.........kkk...........kddDk',
@@ -426,7 +426,7 @@ const SHADOW_DRAGON = [
   '..........................kkkk',
 ];
 
-const DEMON = [
+export const DEMON = [
   '.....k..........k',
   '....kck........kck',
   '....kcck......kcck',
@@ -451,9 +451,9 @@ const DEMON = [
   '.....r.r........r.r',
 ];
 
-const SHADOW_PAL = { k: '#0b0710', d: '#2b2433', D: '#4a3f5a', v: '#8a5cff', V: '#cdb4ff', e: '#e9dcff', c: '#3d3448', r: '#c9a8ff' };
+export const SHADOW_PAL = { k: '#0b0710', d: '#2b2433', D: '#4a3f5a', v: '#8a5cff', V: '#cdb4ff', e: '#e9dcff', c: '#3d3448', r: '#c9a8ff' };
 const IGRIS_PAL = { ...SHADOW_PAL, c: '#b0283a', r: '#e04050', e: '#ff8a9a' };
-const DEMON_PAL = { k: '#120608', d: '#4a1a1e', D: '#7a2a30', v: '#ff7a3a', V: '#ffd08a', e: '#ffdf5a', c: '#d8c8b0', r: '#ff9a4a' };
+export const DEMON_PAL = { k: '#120608', d: '#4a1a1e', D: '#7a2a30', v: '#ff7a3a', V: '#ffd08a', e: '#ffdf5a', c: '#d8c8b0', r: '#ff9a4a' };
 
 /** Sprites de las invocaciones de sombra (id de SUMMONS → cuadrícula y paleta). */
 export const SHADOW_SPRITES: Record<string, { grid: string[]; pal: Record<string, string> }> = {
