@@ -11,6 +11,7 @@ import { MAX_SKILLS, type Game } from '../../core/game';
 import { AFFINITY_DOMAIN, AFFINITY_PASSIVES, STAT_PERKS, WEAPON_EXPERTISE, WEAPON_GROUPS, activePerks, skillMasteryLevel, weaponExpertise } from '../../data/progression';
 import { skillCostFor } from '../../core/game';
 import type { App } from '../app';
+import { FUSIONS, FUSION_BY_ID } from '../../data/fusions';
 import { BLESSING_BY_ID, BOND_BLESS, BOND_DUO } from '../../data/blessings';
 import { CHARACTERS } from '../../data/characters';
 import { TRAITS } from '../../data/stress';
@@ -114,6 +115,7 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
     weapons.length ? panel('Dominio de armas', h('ul', { class: 'summary' }, ...weapons)) : panel('Dominio de armas', h('p', { class: 'note' }, `Derrota enemigos con un tipo de arma: a las ${WEAPON_EXPERTISE[0].at} y ${WEAPON_EXPERTISE[1].at} bajas ganas daño y crítico con ese tipo.`)),
     p.tempMods.length ? panel('Efectos temporales', h('ul', { class: 'summary' }, ...p.tempMods.map((m) => h('li', {}, `${m.reason}: ${m.amount > 0 ? '+' : ''}${m.amount} ${STAT_NAMES[m.stat]} (${m.days} días)`)))) : null,
     panel(`Habilidades (${p.skills.length}/${MAX_SKILLS})`, skills),
+    fusionPanel(app, g),
     comps.length ? panel('Compañeros', ...comps) : null,
     (p.blessings ?? []).length ? panel('✦ Bendiciones', ...(p.blessings ?? []).map((id) => BLESSING_BY_ID[id] ? h('p', {}, h('strong', {}, `${BLESSING_BY_ID[id].duo ? '✦✦' : '✦'} ${BLESSING_BY_ID[id].name}`), ` · ${BLESSING_BY_ID[id].desc}`) : null)) : null,
     Object.keys(g.run.bonds ?? {}).length ? panel('🤝 Relaciones', h('p', { class: 'note' }, `Con ${BOND_BLESS} de relación un personaje puede bendecirte; con ${BOND_DUO} con dos a la vez, una bendición doble. Sube conociéndolos, en misiones y yendo con ellos.`),
@@ -121,4 +123,19 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
     (g.run.stress ?? 0) > 0 || (p.traits ?? []).length ? panel('😰 Estrés', bar(g.run.stress ?? 0, 100, 'hp', `${g.run.stress ?? 0}/100`), h('p', { class: 'note' }, 'Sube en portales difíciles, al caer compañeros y al huir. A 100 sufres una crisis (o una virtud). Baja descansando y en la ciudad.'), ...(p.traits ?? []).map((t) => h('p', {}, TRAITS[t] ? `${TRAITS[t].good ? '🌟' : '💢'} ${TRAITS[t].name}: ${TRAITS[t].desc}` : t))) : null,
   );
   void AFFINITIES;
+}
+
+/** Fusiones de técnicas: las disponibles se hacen aquí cuando quieras (también se ofrecen tras los combates). */
+function fusionPanel(app: App, g: Game): HTMLElement | null {
+  const p = g.p;
+  const avail = g.availableFusions();
+  const known = FUSIONS.filter((f) => g.meta.recipes.includes(f.id) && !avail.includes(f.id) && !p.skills.includes(f.result));
+  const name = (id: string) => SKILLS[id]?.name ?? id;
+  return panel('🧪 Fusiones de técnicas',
+    h('p', { class: 'note' }, 'Dos técnicas que tengas pueden fundirse en una más fuerte y liberar un hueco. Se desbloquea al usar una de ellas en combate (maestría 1) o si ya conoces la receta. Tras cada combate el sistema te las ofrece; si dices «ahora no», las tienes aquí.'),
+    ...(avail.length
+      ? avail.map((id) => { const f = FUSION_BY_ID[id]; return btn(`${name(f.a)} + ${name(f.b)} → ${name(f.result)}`, () => app.act((gg) => { gg.fuseSkills(id); }), { hint: SKILLS[f.result]?.desc }); })
+      : [h('p', { class: 'note' }, 'Ahora mismo no tienes ninguna fusión lista. Usa en combate técnicas distintas: cuando dos resuenen, aparecerá aquí (y en combate verás «🧪 Esta técnica resuena con…»).')]),
+    known.length ? h('details', {}, h('summary', {}, `Recetas conocidas (${known.length})`), h('ul', { class: 'summary' }, ...known.map((f) => h('li', { class: 'note' }, `${name(f.a)} + ${name(f.b)} → ${name(f.result)}${p.skills.includes(f.a) || p.skills.includes(f.b) ? ' · te falta una' : ''}`)))) : null,
+  );
 }

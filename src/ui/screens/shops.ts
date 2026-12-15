@@ -4,6 +4,8 @@ import { toast } from '../system-window';
 import { itemName } from '../../core/loot';
 import { RARITY_INFO, MATERIALS } from '../../data/items';
 import type { Game } from '../../core/game';
+import { GEMS } from '../../data/gems';
+import { WEAPON_EFFECTS } from '../../data/progression';
 import type { Equipment } from '../../core/types';
 import type { App } from '../app';
 import { sfx } from '../audio';
@@ -48,33 +50,53 @@ export function smithScreen(app: App, g: Game): HTMLElement {
   const mats = (['esencia_e', 'esencia_c', 'esencia_a', 'nucleo'] as const).map((m) => `${MATERIALS[m].icon}${g.countItem(m)}`).join(' ');
 
   let detail: HTMLElement | null = null;
+  const run = (fn: (gg: Game) => string) => { let m = ''; app.act((gg) => { m = fn(gg); markUsed(gg, 'smith'); }); result(m); };
+  const gems = g.gemsOwned();
+  const slotName = (e: Equipment) => (e.slot === 'arma' ? 'arma' : e.slot === 'armadura' ? 'armadura' : 'accesorio');
   if (sel) {
     const cost = g.upgradeCost(sel);
     const chance = Math.round(g.upgradeChance(sel) * 100);
-    const fuseCands = all.filter((e) => e.uid !== sel.uid && e.slot === sel.slot && g.p.bag.includes(e));
+    const fuseCands = all.filter((e) => e.uid !== sel.uid && e.slot === sel.slot);
     const fuseB = fuseCands.find((e) => e.uid === fuseSel);
-    const run = (fn: (gg: Game) => string) => { let m = ''; app.act((gg) => { m = fn(gg); markUsed(gg, 'smith'); }); result(m); };
-    detail = panel(`⚒ ${itemName(sel)}`,
+    const worn = (e: Equipment) => (g.equippedSlot(e.uid) ? ' · equipado' : '');
+    detail = panel(`⚒ ${itemName(sel)}${worn(sel)}`,
       itemRow(sel),
+      h('h3', {}, '⬆ Mejorar'),
       sel.plus < 10
         ? btn(`Mejorar a +${sel.plus + 1}`, () => run((gg) => gg.upgrade(sel)), { hint: `🪙${cost.gold} · ${cost.mats.map(([m, n]) => `${MATERIALS[m].icon}×${n}`).join(' ')} · éxito ~${chance} %` })
         : h('p', { class: 'note' }, 'Mejora máxima.'),
       btn('Reforjar bonificación', () => run((gg) => gg.reforge(sel)), { variant: 'ghost', hint: `🪙${g.reforgeCost(sel)} · cambia la bonificación${sel.cursed ? ' y quita la maldición' : ''}` }),
-      g.p.bag.includes(sel) && fuseCands.length
-        ? h('div', {}, h('p', { class: 'note' }, 'Fusionar con (se pierden ambos; el resultado puede heredar afinidad, efecto de arma y bonos de los dos):'),
+      h('h3', {}, '💎 Encantar'),
+      h('p', { class: 'note' }, sel.slot === 'arma'
+        ? 'La gema da al arma su efecto al golpear (y su afinidad, si es elemental). Sustituye el efecto que tenga.'
+        : 'La gema protege de su estado mientras lleves este objeto. Sustituye la protección que tenga.'),
+      ...(gems.length
+        ? gems.map((gm) => btn(`${GEMS[gm.effect].icon} ${GEMS[gm.effect].name}${gm.lv > 1 ? ' pulida' : ''} ×${gm.qty}`, () => run((gg) => gg.enchant(sel, gm.id)), {
+          variant: 'ghost',
+          hint: `🪙${g.enchantCost(sel)} · ${sel.slot === 'arma' ? `${WEAPON_EFFECTS[GEMS[gm.effect].effect].label.toLowerCase()}${GEMS[gm.effect].affinity ? ` + afinidad ${GEMS[gm.effect].affinity}` : ''}` : `protege de ${GEMS[gm.effect].ward.join(' y ')}`}`,
+          disabled: g.p.gold < g.enchantCost(sel),
+        }))
+        : [h('p', { class: 'note' }, 'No tienes gemas. Las sueltan élites, jefes y cofres, y la tienda vende alguna.')]),
+      h('h3', {}, '🔀 Fusionar'),
+      fuseCands.length
+        ? h('div', {}, h('p', { class: 'note' }, `Elige otra ${slotName(sel)} (de la mochila o equipada). Se pierden las dos y sale una nueva de tu nivel, de rareza igual o superior, que puede heredar afinidad, efecto, gema, técnica y bonos. Si una estaba equipada, la nueva se equipa en su lugar.`),
           ...fuseCands.map((e) => itemRow(e, { selected: e.uid === fuseSel, onClick: () => { fuseSel = fuseSel === e.uid ? null : e.uid; app.render(); } })),
-          fuseB ? btn('Fusionar', () => { fuseSel = null; smithSel = null; run((gg) => gg.fuse(sel, fuseB)); }, { hint: `🪙${g.fuseCost(sel, fuseB)} · rareza igual o superior` }) : null)
-        : null,
+          fuseB ? btn(`Fusionar con ${itemName(fuseB)}`, () => { fuseSel = null; smithSel = null; run((gg) => gg.fuse(sel, fuseB)); }, { hint: `🪙${g.fuseCost(sel, fuseB)}`, disabled: g.p.gold < g.fuseCost(sel, fuseB) }) : h('p', { class: 'note' }, '👆 Toca el segundo objeto.'))
+        : h('p', { class: 'note' }, `Para fusionar necesitas otra ${slotName(sel)}, en la mochila o equipada.`),
       btn('Elegir otro', () => { smithSel = null; fuseSel = null; app.render(); }, { variant: 'ghost' }));
   }
+  const polish = gems.filter((gm) => gm.lv === 1 && gm.qty >= 3);
 
   return h('main', { class: 'screen screen-top' },
     head(app, '⚒️ Herrería', g),
-    h('p', { class: 'note' }, `Materiales: ${mats}`),
+    h('p', { class: 'note' }, `Materiales: ${mats}${gems.length ? ` · Gemas: ${gems.map((gm) => `${GEMS[gm.effect].icon}${gm.lv > 1 ? '✦' : ''}${gm.qty}`).join(' ')}` : ''}`),
     sm ? h('p', { class: 'note' }, sm.bonus > 0 && !sm.scam ? '🔥 Hoy el herrero está inspirado (+10 % de éxito).' : 'El herrero trabaja con calma.') : h('p', { class: 'note' }, 'Un herrero viejo te mira de arriba abajo.'),
+    detail ?? panel('Elige un objeto', h('p', { class: 'note' }, 'Toca un objeto (equipado o de la mochila) para mejorarlo, reforjarlo, encantarlo con una gema o fusionarlo con otro del mismo tipo.'),
+      ...(all.length ? all.map((e) => itemRow(e, { onClick: () => { smithSel = e.uid; fuseSel = null; sfx.click(); app.render(); } })) : [h('p', { class: 'note' }, 'No tienes equipo.')])),
+    polish.length ? panel('💎 Pulir gemas', h('p', { class: 'note' }, 'Tres gemas iguales → una pulida (el efecto en el arma es un 60 % más probable y fuerte).'),
+      ...polish.map((gm) => btn(`Pulir ${GEMS[gm.effect].name.toLowerCase()} (×${gm.qty})`, () => run((gg) => gg.polishGem(gm.effect)), { variant: 'ghost', hint: `🪙${80 + g.p.level * 4} · 3 gemas`, disabled: g.p.gold < 80 + g.p.level * 4 }))) : null,
     panel('🔥 Forja', h('p', { class: 'note' }, `Funde un núcleo de jefe en un arma nueva de tu afinidad con una técnica propia (se usa en combate mientras la lleves).`),
-      btn('Forjar arma', () => { let m = ''; app.act((gg) => { m = gg.forge(); markUsed(gg, 'smith'); }); result(m); }, { hint: `🪙${g.forgeCost().gold} · ${g.forgeCost().mats.map(([m, n]) => `${MATERIALS[m].icon}×${n}`).join(' ')}`, disabled: g.p.gold < g.forgeCost().gold || g.forgeCost().mats.some(([m, n]) => g.countItem(m) < n) })),
-    detail ?? panel('Elige un objeto', ...(all.length ? all.map((e) => itemRow(e, { onClick: () => { smithSel = e.uid; fuseSel = null; sfx.click(); app.render(); } })) : [h('p', { class: 'note' }, 'No tienes equipo.')])),
+      btn('Forjar arma', () => run((gg) => gg.forge()), { hint: `🪙${g.forgeCost().gold} · ${g.forgeCost().mats.map(([m, n]) => `${MATERIALS[m].icon}×${n}`).join(' ')}`, disabled: g.p.gold < g.forgeCost().gold || g.forgeCost().mats.some(([m, n]) => g.countItem(m) < n) })),
   );
 }
 

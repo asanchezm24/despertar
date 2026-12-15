@@ -76,6 +76,10 @@ export interface Equipment {
   unique?: string;
   /** Técnica propia del arma (forja): se puede usar mientras esté equipada. */
   skill?: string;
+  /** Nivel de la gema del efecto del arma (2 = pulida). */
+  effectLv?: number;
+  /** Armadura/accesorio encantado: protege de ese estado (clave de GEMS). */
+  ward?: string;
 }
 
 export type ExtraKey = 'crit' | 'evasion' | 'vida' | 'mana' | 'robo' | 'oro' | 'exp';

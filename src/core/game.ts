@@ -9,6 +9,7 @@ import { BASE_CLASSES, CLASSES, CLASS_REQ, HYBRIDS } from '../data/classes';
 import { CONSUMABLES, RARITY_INFO } from '../data/items';
 import { SKILLS, skillsInPool } from '../data/skills';
 import { weeklyRule } from '../data/weekly';
+import { GEMS, GEM_IDS, gemItemId, parseGem } from '../data/gems';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { BAD_TRAITS, GOOD_TRAITS, TRAITS, TRAIT_DAYS } from '../data/stress';
 import { PACT_MAX_HEAT, pactFromThreat, pactHeat, pactLevel } from '../data/pact';
@@ -34,7 +35,7 @@ function reward100(g: Game): string {
 }
 import {
   RANKS, RARITIES, STAT_KEYS,
-  type AffinityId, type BaseClassId, type Companion, type DayOption, type DungeonKind, type Equipment, type Faction,
+  type AffinityId, type BaseClassId, type Companion, type DayOption, type DungeonKind, type Equipment, type Material, type Faction,
   type Contract, type Item, type Meta, type Player, type Rank, type Rarity, type RoomType, type RunState, type Scene, type StatKey,
   type Stats, type Stance,
 } from './types';
@@ -1743,6 +1744,11 @@ export class Game {
           startCombat(this, [{ def: 'slime', level: this.enemyLevel(rank, 1), rank, elite: true, mimic: true }], { type: 'dungeon', boss: false }, true);
         } else {
           this.giveLoot(rank, this.rng.int(1, 2), 0.2, 'COFRE');
+          if (this.rng.chance(0.25)) {
+            const gem = this.randomGem(rankIndex(rank) >= 3 ? 0.2 : 0);
+            this.addItem(gem);
+            this.say('COFRE', [`Entre el botín brilla una ${itemName(gem).toLowerCase()}.`], 'good');
+          }
         }
         break;
       }
@@ -2022,6 +2028,61 @@ export class Game {
     return `Forjas ${w.name}: lleva la técnica «${SKILLS[w.skill].name}».`;
   }
 
+  /** Coste de encantar con una gema. */
+  enchantCost(e: Equipment): number {
+    return Math.round((60 + this.p.level * 6 + e.plus * 10) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1));
+  }
+
+  /** Gemas que tienes (id de material → cantidad). */
+  gemsOwned(): { id: string; effect: string; lv: number; qty: number }[] {
+    const out: { id: string; effect: string; lv: number; qty: number }[] = [];
+    for (const it of this.p.bag) {
+      if (it.kind !== 'material') continue;
+      const gm = parseGem(it.id);
+      if (gm) out.push({ id: it.id, ...gm, qty: it.qty });
+    }
+    return out;
+  }
+
+  /** Encanta: arma → efecto al golpear (+ afinidad); armadura/accesorio → protección. Sustituye al anterior. */
+  enchant(e: Equipment, gemId: string): string {
+    const gm = parseGem(gemId);
+    if (!gm) return 'Esa gema no sirve.';
+    if (this.countItem(gemId) < 1) return 'No tienes esa gema.';
+    const cost = this.enchantCost(e);
+    if (this.p.gold < cost) return 'No tienes oro suficiente.';
+    this.p.gold -= cost;
+    this.consume(gemId);
+    const def = GEMS[gm.effect];
+    if (e.slot === 'arma') {
+      const old = e.effect;
+      e.effect = def.effect;
+      e.effectLv = gm.lv;
+      if (def.affinity) e.tag = def.affinity;
+      renameForEffect(e, old);
+      return `${itemName(e)}: ahora ${WEAPON_EFFECTS[def.effect].label.toLowerCase()}${gm.lv > 1 ? ' (pulida)' : ''}${def.affinity ? ` y es afín a ${AFFINITIES[def.affinity].name}` : ''}.`;
+    }
+    e.ward = gm.effect;
+    return `${itemName(e)}: te protege de ${def.ward.map((s) => s).join(' y ')}.`;
+  }
+
+  /** Pule tres gemas iguales en una pulida. */
+  polishGem(effect: string): string {
+    const id = gemItemId(effect);
+    if (this.countItem(id) < 3) return 'Necesitas tres gemas iguales.';
+    const cost = 80 + this.p.level * 4;
+    if (this.p.gold < cost) return 'No tienes oro suficiente.';
+    this.p.gold -= cost;
+    for (let i = 0; i < 3; i++) this.consume(id);
+    this.addItem(makeMaterial(this.uid('i'), gemItemId(effect, true), 1));
+    return `Pules una ${GEMS[effect].name.toLowerCase()} pulida.`;
+  }
+
+  /** Una gema al azar (botín de élites, jefes y cofres). */
+  randomGem(polishedChance = 0): Material {
+    return makeMaterial(this.uid('i'), gemItemId(this.rng.pick(GEM_IDS), this.rng.chance(polishedChance)), 1);
+  }
+
   /** Habilidades usables en combate: las tuyas y la técnica del arma forjada. */
   combatSkills(): string[] {
     const ws = this.p.equipment.arma?.skill;
@@ -2105,13 +2166,25 @@ export class Game {
     return Math.round(80 + (a.value + b.value) * 0.4);
   }
 
+  /** Dónde está equipado un objeto (o null si está en la mochila). */
+  equippedSlot(uid: string): keyof Player['equipment'] | null {
+    for (const [k, v] of Object.entries(this.p.equipment) as [keyof Player['equipment'], Equipment | undefined][]) if (v?.uid === uid) return k;
+    return null;
+  }
+
   fuse(a: Equipment, b: Equipment): string {
     if (a.slot !== b.slot) return 'Solo puedes fusionar objetos del mismo tipo.';
+    if (a.uid === b.uid) return 'Elige dos objetos distintos.';
     const cost = this.fuseCost(a, b);
     if (this.p.gold < cost) return 'No tienes oro suficiente.';
     this.p.gold -= cost;
-    this.removeItem(a.uid);
-    this.removeItem(b.uid);
+    // Si alguno estaba equipado, el resultado ocupa su hueco.
+    const wornSlot = this.equippedSlot(a.uid) ?? this.equippedSlot(b.uid);
+    for (const e of [a, b]) {
+      const sl = this.equippedSlot(e.uid);
+      if (sl) delete this.p.equipment[sl];
+      else this.removeItem(e.uid);
+    }
     const ri = Math.max(RARITIES.indexOf(a.rarity), RARITIES.indexOf(b.rarity));
     const up = this.rng.chance(0.35) ? 1 : 0;
     const rarity = RARITIES[Math.min(RARITIES.length - 1, ri + up)];
@@ -2147,9 +2220,17 @@ export class Game {
         }
       }
     }
-    this.addItem(it);
+    // Las gemas y la técnica de forja también se pueden heredar.
+    const gemSrc = parents.filter((p) => p.effectLv);
+    if (it.slot === 'arma' && gemSrc.length) { const p = gemSrc[0]; it.effect = p.effect; it.effectLv = p.effectLv; }
+    const wardSrc = parents.find((p) => p.ward);
+    if (wardSrc && it.slot !== 'arma') it.ward = wardSrc.ward;
+    const skSrc = parents.find((p) => p.skill);
+    if (skSrc && it.slot === 'arma') it.skill = skSrc.skill;
+    if (wornSlot) this.p.equipment[wornSlot] = it;
+    else this.addItem(it);
     if (up) this.resonance(3);
-    return `Resultado: ${itemName(it)} (${rarity}).${inherited.length ? ` Hereda: ${inherited.join(', ')}.` : ''}`;
+    return `Resultado: ${itemName(it)} (${RARITY_INFO[rarity].name})${wornSlot ? ', equipado' : ''}.${inherited.length ? ` Hereda: ${inherited.join(', ')}.` : ''}`;
   }
 
   shopStock(): Item[] {
@@ -2161,6 +2242,7 @@ export class Game {
       if (ri >= 2 && this.rng.chance(0.3)) ids.push('pergamino_fuego');
       const stock: Item[] = ids.map((id) => makeConsumable(this.uid('s'), id, 1));
       stock.push(makeMaterial(this.uid('s'), 'esencia_e', 1));
+      if (ri >= 1) stock.push(makeMaterial(this.uid('s'), gemItemId(this.rng.pick(GEM_IDS)), 1));
       if (ri >= 2) stock.push(makeMaterial(this.uid('s'), 'esencia_c', 1));
       for (let i = 0; i < 2; i++) {
         stock.push(makeEquipment(this.rng, this.uid('s'), this.p.level, this.rng.chance(0.25) ? 'raro' : 'comun', { prefer: this.topInclination() }));
@@ -2533,6 +2615,8 @@ export function describeBonus(e: Equipment): string {
   if (e.tag) parts.push(`afín a ${AFFINITIES[e.tag as AffinityId]?.name ?? e.tag}`);
   if (e.effect && WEAPON_EFFECTS[e.effect]) parts.push(`${WEAPON_EFFECTS[e.effect].label} (${Math.round(WEAPON_EFFECTS[e.effect].chance * 100)} %)`);
   if (e.skill && SKILLS[e.skill]) parts.push(`técnica «${SKILLS[e.skill].name}»`);
+  if (e.effectLv && e.effectLv > 1) parts.push('gema pulida');
+  if (e.ward && GEMS[e.ward]) parts.push(`protege de ${GEMS[e.ward].ward.join(' y ')}`);
   return parts.join(', ') || 'sin bonificaciones';
 }
 

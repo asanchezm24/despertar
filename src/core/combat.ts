@@ -1,6 +1,7 @@
 // Combate por turnos. Opera sobre run.combat (serializable).
 
 import { AFFIXES, BOSSES, BOSS_KITS, ENEMIES, ENEMY_SKILLS, HUNTER_AFF_SKILL, HUNTER_ART, HUNTER_CLASS_SKILLS, SHADOW_RANKS, SUMMONS, enemyDef, shadowFor, shadowRank, type EnemyDef } from '../data/enemies';
+import { GEMS, GEM_LV_MUL } from '../data/gems';
 import { HOLY_BANE, IDENTITY, elementMul, elementMulVsPlayer, skillElement } from '../data/elements';
 import { THEME_BY_ID } from '../data/themes';
 import { activeMastery, sumMastery } from '../data/mastery';
@@ -14,7 +15,7 @@ import { EVENTS } from '../data/events';
 import type { Game } from './game';
 import { rankIndex, extra, perkIds, totalStats } from './player';
 import { EVOLUTIONS, SKILL_MASTERY_USES, WEAPON_EFFECTS, WEAPON_GROUPS, WEAPON_EXPERTISE, affinityDomainMul, skillMasteryLevel, weaponExpertise } from '../data/progression';
-import { makeMaterial } from './loot';
+import { itemName, makeMaterial } from './loot';
 import type { AffinityId, BaseClassId, Combatant, CombatContext, CombatState, Rank, Status, StatusId } from './types';
 
 export interface EnemySpec {
@@ -363,6 +364,9 @@ export function startCombat(g: Game, specs: EnemySpec[], context: CombatContext,
   if (passive === 'acecho') addStatus(combat, pl, 'sigilo', 2, 0);
   if (passive === 'frio_eterno') combat.mods.frostCap = 2;
   if (g.pact('pociones')) combat.mods.potionCap = 1;
+  for (const e of [g.p.equipment.armadura, g.p.equipment.acc1, g.p.equipment.acc2]) {
+    if (e?.ward && GEMS[e.ward]) for (const st of GEMS[e.ward].ward) combat.mods[`ward_${st}`] = 1;
+  }
   if (hasB(g, 'b_liu_viento')) combat.impulse = Math.min(3, (combat.impulse ?? 0) + 1);
   if (hasB(g, 'd_asociacion')) addStatus(combat, pl, 'escudo', 3, Math.round(pl.maxHp * 0.25));
   const compMul = (hasB(g, 'b_yoo_lealtad') ? 1.2 : 1) * (hasB(g, 'd_ahjin') ? 1.25 : 1) * (hasB(g, 'w_hermandad') ? 1.25 : 1);
@@ -405,6 +409,11 @@ export function hasStatus(c: Combatant, s: StatusId): boolean {
 
 function addStatus(combat: CombatState, c: Combatant, id: StatusId, turns: number, power: number): void {
   if (c.hp <= 0) return;
+  if (c.role === 'player' && combat.mods[`ward_${id}`]) {
+    if (!combat.mods[`wardlog_${id}`]) combat.log.push(`💎 Tu encantamiento te protege: no te afecta ${STATUS_NAMES[id] ?? id}.`);
+    combat.mods[`wardlog_${id}`] = 1;
+    return;
+  }
   if (c.side === 'enemy' && HARD_CONTROL.includes(id)) {
     if (c.affixes?.includes('inmune')) return;
     // Los jefes se sacuden la mitad de los controles (la escarcha acumulada sí les congela).
@@ -1359,7 +1368,8 @@ function hitTarget(g: Game, combat: CombatState, user: Combatant, t: Combatant, 
     const w = g.p.equipment.arma;
     const fx = w?.effect ? WEAPON_EFFECTS[w.effect] : undefined;
     if (fx && t.hp > 0 && usesWeapon(skill)) {
-      applyStatuses(g, combat, user, t, [{ id: fx.status, chance: fx.chance, turns: fx.turns, power: fx.power }]);
+      const gl = GEM_LV_MUL[w?.effectLv ?? 0] ?? 1;
+      applyStatuses(g, combat, user, t, [{ id: fx.status, chance: Math.min(0.9, fx.chance * gl), turns: fx.turns, power: fx.power * gl }]);
     }
     const ap = awPassive(g);
     const steal = extra(g.p, 'robo') / 100 + (ap === 'noche' ? 0.2 : 0) + (skill.special === 'drain' ? 0.5 : 0) + (g.p.primaryAffinity === 'sombra' ? 0.08 : 0);
@@ -2002,6 +2012,16 @@ export function finishCombat(g: Game): void {
     g.run.dungeon.gains.gold += gotGold;
   }
   g.heal(0.08, 0.1);
+  // Gemas: las élites y los jefes a veces las sueltan.
+  {
+    const boss = combat.enemies.some((e) => e.boss && !e.minion);
+    const elite = combat.enemies.some((e) => (e.affixes?.length ?? 0) > 0);
+    if ((boss && g.rng.chance(0.5)) || (elite && g.rng.chance(0.3))) {
+      const gem = g.randomGem(boss && rankIndex(g.p.rank) >= 3 ? 0.25 : 0);
+      g.addItem(gem);
+      g.say('BOTÍN', [`Encuentras una ${itemName(gem).toLowerCase()}.`, 'Llévala al herrero para encantar tu equipo.'], 'good');
+    }
+  }
   g.checkFusions();
   g.contractProgress('cazar', combat.enemies.length);
   if (combat.enemies.some((e) => e.hunter)) g.contractProgress('cazadores', 1);

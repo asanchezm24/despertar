@@ -1,3 +1,6 @@
+import { GEMS } from './gems';
+
+const WEAPON_EFFECT_LABEL: Record<string, string> = { veneno: 'Envenena', quemadura: 'Quema', sangrado: 'Hace sangrar', electrizado: 'Electriza', mojado: 'Moja', congelado: 'Congela', debil: 'Debilita', cegado: 'Ciega', enraizado: 'Enraiza' };
 import type { BaseClassId, Rarity, Slot } from '../core/types';
 
 export const RARITY_INFO: Record<Rarity, { name: string; color: string; mul: number; affixes: number }> = {
@@ -83,3 +86,10 @@ export const MATERIALS: Record<string, { id: string; name: string; icon: string;
   esencia_a: { id: 'esencia_a', name: 'Esencia mayor', icon: '💠', desc: 'Material de portales A–S.', price: 70 },
   nucleo: { id: 'nucleo', name: 'Núcleo de jefe', icon: '🟣', desc: 'Se obtiene de los jefes. Necesario para mejoras altas.', price: 120 },
 };
+
+// Gemas de encantamiento (normales y pulidas) como materiales apilables.
+for (const [k, gm] of Object.entries(GEMS)) {
+  const fx = WEAPON_EFFECT_LABEL[k] ?? k;
+  MATERIALS[`gema_${k}`] = { id: `gema_${k}`, name: gm.name, icon: gm.icon, desc: `Encanta en el herrero. Arma: ${fx.toLowerCase()} al golpear${gm.affinity ? ` y afinidad ${gm.affinity}` : ''}. Armadura o accesorio: te protege de ese estado. Tres iguales se pulen.`, price: 45 };
+  MATERIALS[`gema_${k}_2`] = { id: `gema_${k}_2`, name: `${gm.name} pulida`, icon: gm.icon, desc: `Como la normal, pero el efecto en el arma es un 60 % más probable y fuerte.`, price: 160 };
+}
