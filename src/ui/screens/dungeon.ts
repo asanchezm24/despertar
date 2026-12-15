@@ -81,6 +81,7 @@ export function towerScreen(app: App, g: Game): HTMLElement {
       { class: 'dungeon-head' },
       h('div', { class: 'dungeon-title' }, `🗼 LA TORRE · piso ${t.floor}`),
       h('div', { class: 'dungeon-sub' }, `Récord: ${app.meta.towerRecord} · siguiente guardián en el piso ${nextMilestone(t.floor)}`),
+      g.towerCondition() ? h('div', { class: 'dungeon-sub' }, `${g.towerCondition()!.name} hasta el piso ${t.floor - ((Math.max(1, t.floor) - 1) % 10) + 9}: ${g.towerCondition()!.desc}`) : null,
     ),
     t.rest
       ? h('div', { class: 'quest-box done' }, h('div', { class: 'quest-title' }, '⛩ SANTUARIO'), h('div', { class: 'quest-text' }, 'Puedes retirarte aquí y conservar tu legado.'))

@@ -804,8 +804,8 @@ export const EVENTS: EventDef[] = [
           g.addStats({ fue: 3, agi: 3, int: 3, vit: 3, per: 3 });
           const lines = ['«Sigue subiendo de nivel. Nunca te detengas.»', '+3 a todos tus stats'];
           if (g.p.affinities.includes('sombra') && g.p.shadows.length < 6) {
-            g.p.shadows.push('sombra_caballero');
-            lines.push(`Una de sus sombras se queda contigo: ${SUMMONS.sombra_caballero.name}.`);
+            if (g.addShadow('sombra_caballero')) lines.push(`Una de sus sombras se queda contigo: ${SUMMONS.sombra_caballero.name}.`);
+            else lines.push(`Tu ${SUMMONS.sombra_caballero.name} aprende de él (+5 XP de sombra).`);
           }
           g.checkMega();
           return lines;
@@ -1080,7 +1080,7 @@ export const EVENTS: EventDef[] = [
       {
         label: '«Levántate»', tone: 'epic', run: (g) => {
           g.setClass('sombras');
-          if (!g.p.shadows.includes('sombra_caballero_rojo')) g.p.shadows.push('sombra_caballero_rojo');
+          g.addShadow('sombra_caballero_rojo');
           g.resonance(30);
           g.checkMega();
           return ['La sombra del caballero se alza: Igris se une a tu ejército.', 'Clase oculta: Monarca de las Sombras.', 'Usa «Extracción de sombras» tras derrotar enemigos para ampliar tu ejército.'];
@@ -1716,7 +1716,7 @@ export const EVENTS: EventDef[] = [
       : ['Go Gun-Hee, el presidente de la Asociación, te recibe en su despacho. Sus ojos brillan con una luz que no es humana.', '«Un Gobernante me habla. Y me ha hablado de ti.»'],
     choices: (g) => g.p.awakening!.faction === 'monarca'
       ? [
-        { label: 'Aceptar al caballero', tone: 'epic', enabled: () => g.p.shadows.length < 6, run: () => { g.p.shadows.push('sombra_caballero'); return ['Un caballero de sombra se une a ti de forma permanente.']; } },
+        { label: 'Aceptar al caballero', tone: 'epic', enabled: () => g.p.shadows.length < 6 && !g.p.shadows.includes('sombra_caballero'), run: () => { g.addShadow('sombra_caballero'); return ['Un caballero de sombra se une a ti de forma permanente.']; } },
         { label: 'Pedirle que te entrene', run: () => [reward(g, 'stats', 5)] },
       ]
       : [

@@ -2,7 +2,7 @@
 // guarda tras cada acción.
 
 import { Game } from '../core/game';
-import { normalizeMeta } from '../core/meta';
+import { bestWeekly, normalizeMeta } from '../core/meta';
 import { parseCode, peek, read, SAVE_KEY, StaleSaveError, write } from '../core/save';
 import type { Meta, RunState } from '../core/types';
 import { setSoundEnabled, sfx, unlockAudio } from './audio';
@@ -190,6 +190,8 @@ export class App {
   importSave(code: string): boolean {
     const snap = parseCode(code); // lanza si el código no vale
     const meta = normalizeMeta(snap.meta);
+    // Una copia antigua no puede rebajar el récord semanal del perfil.
+    meta.weekly = bestWeekly(this.meta.weekly, meta.weekly);
     if (snap.run) new Game(structuredClone(snap.run), meta); // lanza si no se puede abrir
     read(); // adopta la revisión actual: importar es una sustitución explícita
     if (!this.persist(() => write(snap.run, meta))) return false;

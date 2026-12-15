@@ -26,6 +26,23 @@ export function defaultMeta(): Meta {
   };
 }
 
+type WeeklyRec = NonNullable<Meta['weekly']>;
+
+/** ¿Es `next` mejor récord semanal que `prev`? Ganar vale más; a igualdad, llegar más lejos. */
+export function betterWeekly(prev: WeeklyRec | null | undefined, next: WeeklyRec): boolean {
+  if (!prev || prev.week !== next.week) return true;
+  if (next.result !== prev.result) return next.result === 'win';
+  return next.day > prev.day;
+}
+
+/** El mejor de dos récords semanales (para importar copias sin perder el récord). */
+export function bestWeekly(a: WeeklyRec | null | undefined, b: WeeklyRec | null | undefined): WeeklyRec | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  if (a.week !== b.week) return a.week > b.week ? a : b;
+  return betterWeekly(a, b) ? b : a;
+}
+
 /** Completa un meta guardado con los campos nuevos de versiones posteriores. */
 export function normalizeMeta(m: Meta | null): Meta {
   if (!m) return defaultMeta();

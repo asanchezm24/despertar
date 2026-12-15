@@ -140,3 +140,30 @@ Todo lo de esta sección lo pidió el usuario. Los números los he decidido yo:
 - **Equilibrio**: Chorro de agua 1,30 → 1,45. Los días 1-3 siempre hay un portal normal de tu rango o inferior. La congelación ya era del 50 %. Balance 160 runs: 48 % de victorias.
 - **Interfaz**: en combate solo maná y pestañas quedan fijos; los ataques tienen su propio scroll. Botón ⓘ de 44 px y enfocable. «Stats» → «Atributos». El nombre de un arma fusionada o reforjada refleja su efecto final.
 - **Arte**: imágenes de Gemini (cuenta Èmfasi) a WebP 256 px con `scripts/import-art.mjs`; prefijos e_/i_/s_/h_ en `art/raw/`. Lo que falta usa SVG o emoji.
+
+## Revisión Codex 3 (15/12/2026)
+
+- **Fallos 1–11 corregidos:**
+  - escenario lateral con cualquier número de enemigos (con 5 o más en el combate, los derrotados desaparecen);
+  - «Resolver» solo usa pociones permitidas y devuelve el control con poca vida sin curación o si no avanza en 3 rondas;
+  - Defender cuenta desde que lo eliges;
+  - sombras sin duplicados (`addShadow`, limpieza al cargar);
+  - la gema pasa entera al fusionar y manda al reforjar;
+  - Amenaza antigua → Pacto al cargar;
+  - importar no rebaja el récord semanal;
+  - Inflación en toda la herrería;
+  - logros también en la Torre;
+  - Lobo solitario solo para permanentes;
+  - el escudo absorbe antes de mirar el cambio de fase.
+- **Portales:** el superior sigue saliendo al azar, un poco más a menudo (−1: 18, 0: 52, +1: 25, +2: 5). Un portal rojo tiene un 40 % de subir otro rango, hasta 2 por encima.
+  - Por encima de tu rango: +20 % de EXP y oro por rango y un botín extra del jefe por rango.
+  - Por debajo de tu rango, desde el día 12: ×0,8 de EXP y oro.
+- **Jefes:**
+  - Fase 2: llega una escolta que renueva un escudo del 6 % mientras viva.
+  - Fase 3: golpe desesperado de 2 turnos; se cancela rompiéndole la guardia.
+- **Salas C+ desde el día 15:** 1 de cada 4 trae un ritual de 2 rondas (22 % de vida a todo el grupo). Se corta matando al canalizador o rompiéndole la guardia.
+- **Picos:** Eclipse pasa de ×2 a ×1,35 MAG; Tornado de fuego y Noche eterna, de 1,15 a 0,98.
+- **Mariscal:** ya no ataca dos veces siempre. «👑 Orden» cuesta 1 de Impulso, da doble ataque esa ronda y luego hay 2 rondas de recuperación.
+- **Torre:** la vida sube más despacio desde el piso 26 (1 + 25/90 + (piso−25)/115). Desde el piso 21, cada 10 pisos se anuncia una condición: furia, coraza, celeridad, guardia férrea o racionamiento.
+- **Afinidades:** no se tocan hasta que el usuario las pruebe.
+- **Balance 160 runs:** 51 victorias (32 %). Muertes en los días 1–8: 29 (antes 43). Récord de Torre del bot: piso 94.

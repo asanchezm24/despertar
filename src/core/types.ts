@@ -218,6 +218,8 @@ export interface Combatant {
   hunter?: { cls: BaseClassId; aff: AffinityId };
   /** Esbirro invocado durante el combate. */
   minion?: boolean;
+  /** Escolta que sostiene el escudo de un jefe (uid del jefe). */
+  warden?: string;
   /** Aguante: % máximo de su vida que puede perder por turno (jefes y élites). */
   tough?: number;
   /** Fase del jefe (1–3). */
@@ -354,7 +356,7 @@ export interface RunState {
   quest: DailyQuest | null;
   dungeon: DungeonState | null;
   combat: CombatState | null;
-  tower: { floor: number; choices: RoomType[]; rest: boolean } | null;
+  tower: { floor: number; choices: RoomType[]; rest: boolean; cond?: string } | null;
   queue: Scene[];
   counters: { kills: number; portals: number; bosses: number; questsDone: number; days0: number };
   synergiesFound: string[];

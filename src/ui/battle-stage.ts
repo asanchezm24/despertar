@@ -22,6 +22,7 @@ interface Slot { x: number; y: number }
 /** Posiciones en % del escenario (x = centro, y = pies). */
 function allySlots(n: number): Slot[] {
   const base: Slot[] = [{ x: 30, y: 88 }, { x: 15, y: 80 }, { x: 37, y: 74 }, { x: 9, y: 93 }, { x: 22, y: 70 }, { x: 44, y: 95 }];
+  for (let i = base.length; i < n; i++) base.push({ x: 6 + ((i * 13) % 40), y: i % 2 ? 72 : 90 });
   return base.slice(0, n);
 }
 function enemySlots(n: number): Slot[] {
@@ -30,8 +31,10 @@ function enemySlots(n: number): Slot[] {
     2: [{ x: 66, y: 84 }, { x: 86, y: 74 }],
     3: [{ x: 63, y: 86 }, { x: 80, y: 72 }, { x: 89, y: 92 }],
     4: [{ x: 60, y: 88 }, { x: 74, y: 72 }, { x: 88, y: 84 }, { x: 92, y: 66 }],
+    5: [{ x: 58, y: 90 }, { x: 70, y: 72 }, { x: 80, y: 92 }, { x: 88, y: 70 }, { x: 93, y: 88 }],
   };
-  return layouts[Math.min(4, n)] ?? Array.from({ length: n }, (_, i) => ({ x: 58 + (i % 4) * 11, y: 70 + (i % 2) * 18 }));
+  // Reserva para cualquier cantidad: dos filas escalonadas.
+  return layouts[n] ?? Array.from({ length: n }, (_, i) => ({ x: 56 + ((i * 37) % 40), y: i % 2 ? 70 : 90 }));
 }
 
 function svgBox(svg: string, w: number, hh: number, scale: number, cls: string): HTMLElement {
@@ -72,9 +75,11 @@ export function battleStage(g: Game, c: CombatState, target: string | null, onPi
   const theme = g.run.dungeon?.theme;
   const bg = h('div', { class: 'stage-bg' });
   bg.innerHTML = battleBackground(theme && THEME_BY_ID[theme] ? theme : undefined);
+  // Con 5 o más enemigos en el combate, los derrotados desaparecen del campo.
+  const shown = c.enemies.length >= 5 ? c.enemies.filter((e) => e.hp > 0) : c.enemies;
   const aSlots = allySlots(c.allies.length);
-  const eSlots = enemySlots(c.enemies.length);
-  const tIdx = Math.max(0, c.enemies.findIndex((e) => e.uid === target));
+  const eSlots = enemySlots(shown.length);
+  const tIdx = Math.max(0, shown.findIndex((e) => e.uid === target));
   const pIdx = Math.max(0, c.allies.findIndex((a) => a.role === 'player'));
   const units: HTMLElement[] = [];
   c.allies.forEach((a, i) => {
@@ -90,8 +95,8 @@ export function battleStage(g: Game, c: CombatState, target: string | null, onPi
     f.floatNum(a.uid, a.hp),
     h('div', { class: 'unit-hp' }, h('i', { style: `width:${Math.max(0, (a.hp / a.maxHp) * 100)}%` }))));
   });
-  c.enemies.forEach((e, i) => {
-    const s = eSlots[i];
+  shown.forEach((e, i) => {
+    const s = eSlots[i] ?? { x: 75, y: 80 };
     const p = aSlots[pIdx] ?? { x: 30, y: 88 };
     const anim = f.fx.get(e.uid) ?? '';
     const sel = e.uid === target && e.hp > 0;

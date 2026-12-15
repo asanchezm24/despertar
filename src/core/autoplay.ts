@@ -3,7 +3,7 @@
 
 import { Game } from './game';
 import { totalStats } from './player';
-import { playerAct, finishCombat, skillUsable, skillPreview } from './combat';
+import { playerAct, finishCombat, skillUsable, skillPreview, combatItemUsable, marshalOrder, marshalReady } from './combat';
 import { SKILLS } from '../data/skills';
 import { TEST_QUESTIONS, TEST_LENGTH } from '../data/test-questions';
 import { AFFINITY_IDS } from '../data/affinities';
@@ -121,12 +121,37 @@ function step(g: Game, rng: Rng, tower: boolean): void {
 }
 
 /** Un turno de combate jugado por el bot (también lo usa «⚡ Resolver»). */
+/**
+ * «Resolver»: juega turnos con el bot y devuelve el control al jugador si la vida baja
+ * del 45 % sin curación válida o si pasan 3 rondas sin hacer daño.
+ */
+export function resolveCombat(g: Game, rng: Rng): 'done' | 'risk' | 'stuck' {
+  let still = 0;
+  for (let i = 0; i < 40; i++) {
+    const c = g.run.combat;
+    if (!c || c.finished) return 'done';
+    const pl = c.allies[0];
+    if (pl.hp < g.d.maxHp * 0.45) {
+      const heal = g.combatSkills().some((s) => SKILLS[s]?.heal && skillUsable(g, s).ok);
+      const pot = ['pocion_l', 'pocion_m', 'pocion_s', 'elixir'].some((id) => g.countItem(id) && combatItemUsable(c, id));
+      if (!heal && !pot) return 'risk';
+    }
+    const before = c.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0);
+    botCombatTurn(g, rng);
+    const after = g.run.combat?.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0) ?? 0;
+    still = after < before ? 0 : still + 1;
+    if (still >= 3 && g.run.combat && !g.run.combat.finished) return 'stuck';
+  }
+  return g.run.combat && !g.run.combat.finished ? 'stuck' : 'done';
+}
+
 export function botCombatTurn(g: Game, rng: Rng): void {
   const r = g.run;
   if (!r.combat || r.combat.finished) return;
   {
     const d = g.d;
     const pl = r.combat.allies[0];
+    if (marshalReady(r.combat) && r.combat.enemies.some((e) => e.hp > 0 && (e.boss || e.affixes?.length))) marshalOrder(g);
     const usable = g.combatSkills().filter((s) => skillUsable(g, s).ok && SKILLS[s]);
     if (pl.hp < d.maxHp * 0.45) {
       const healSk = usable.find((s) => SKILLS[s].heal);
@@ -135,7 +160,7 @@ export function botCombatTurn(g: Game, rng: Rng): void {
         return;
       }
       for (const id of ['pocion_l', 'pocion_m', 'pocion_s', 'elixir']) {
-        if (g.countItem(id)) {
+        if (g.countItem(id) && combatItemUsable(r.combat, id)) {
           playerAct(g, { type: 'item', id });
           return;
         }

@@ -139,7 +139,7 @@ export const SYNERGIES: SynergyDef[] = [
     hint: 'Luz tras sombra… inestable.', desc: 'Encadenar luz y sombra: daño enorme a todos, pero te hiere.',
     check: (a) => (tag(a, 'luz') && last(a, 'sombra')) || (tag(a, 'sombra') && last(a, 'luz')),
     run: (a) => {
-      for (const e of a.enemies) a.hurt(e, Math.round(a.attacker.mag * 2));
+      for (const e of a.enemies) a.hurt(e, Math.round(a.attacker.mag * 1.35));
       a.hurt(a.attacker, Math.round(a.attacker.maxHp * 0.1));
     },
   },

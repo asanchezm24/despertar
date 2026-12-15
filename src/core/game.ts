@@ -21,6 +21,7 @@ import { Rng } from './rng';
 import { write } from './save';
 import {
   baseAwakeningChance, legacy, startAwakeningChance, streakBonus, TOWER_UNLOCK_RUNS,
+  betterWeekly,
 } from './meta';
 import {
   derived, distribute, expToNext, growthWeights, pointsPerLevel, RANK_EXAM_LEVEL, RANK_STAT_BONUS, rankAt, rankIndex,
@@ -40,7 +41,7 @@ import {
   type Contract, type Item, type Meta, type Player, type Rank, type Rarity, type RoomType, type RunState, type Scene, type StatKey,
   type Stats, type Stance,
 } from './types';
-import { startCombat, type EnemySpec } from './combat';
+import { startCombat, startRitual, type EnemySpec } from './combat';
 import { THEMES, THEME_BY_ID } from '../data/themes';
 import { FUSIONS, FUSION_BY_ID } from '../data/fusions';
 import { IDENTITY, LACK_INFO, BEATS } from '../data/elements';
@@ -112,6 +113,33 @@ export class Game {
     this.run = run;
     this.meta = meta;
     this.rng = new Rng(run.seed);
+    Game.migrate(run);
+  }
+
+  /** Arreglos de guardados antiguos (idempotente). */
+  static migrate(run: RunState): void {
+    const p = run.player;
+    // Sombras sin duplicados (conserva la XP ya ganada).
+    if (p?.shadows) p.shadows = [...new Set(p.shadows)];
+    // Runs de la Amenaza lineal (v4): se pasan a su Pacto equivalente; la amenaza
+    // guardada se conserva para recompensas y nivel del jefe final.
+    if (!run.pact && (run.threat ?? 0) > 0) run.pact = pactFromThreat(run.threat ?? 0);
+  }
+
+  /**
+   * Añade una sombra permanente al ejército (máximo 6, sin repetir).
+   * Si ya la tienes, gana 5 de experiencia. Devuelve si se ha unido una nueva.
+   */
+  addShadow(id: string): boolean {
+    const xp = (this.p.shadowXp ??= {});
+    if (this.p.shadows.includes(id)) {
+      xp[id] = (xp[id] ?? 0) + 5;
+      return false;
+    }
+    if (this.p.shadows.length >= 6) return false;
+    this.p.shadows.push(id);
+    xp[id] = xp[id] ?? 0;
+    return true;
   }
 
   // ===================================================================
@@ -1153,14 +1181,7 @@ export class Game {
     if (this.rng.chance(sc.chance)) {
       sc.last = 'ok';
       sc.tries = 0;
-      const xp = (this.p.shadowXp ??= {});
-      if (this.p.shadows.includes(sc.shadow)) {
-        xp[sc.shadow] = (xp[sc.shadow] ?? 0) + 5;
-      } else {
-        this.p.shadows.push(sc.shadow);
-        xp[sc.shadow] = xp[sc.shadow] ?? 0;
-        this.resonance(5);
-      }
+      if (this.addShadow(sc.shadow)) this.resonance(5);
     } else sc.last = 'fail';
   }
 
@@ -1356,14 +1377,17 @@ export class Game {
 
   private portalOption(i: number, safe = false): DayOption {
     const ri = this.portalBaseRank();
-    const offset = safe ? this.rng.weighted([{ value: -1, weight: 30 }, { value: 0, weight: 70 }]) : this.rng.weighted([
-      { value: -1, weight: 22 }, { value: 0, weight: 55 }, { value: 1, weight: 19 }, { value: 2, weight: 4 },
-    ]);
-    const rank = rankAt(ri + offset);
     const kind = safe ? 'normal' : this.rng.weighted<DungeonKind>([
       { value: 'normal', weight: 64 }, { value: 'larga', weight: 9 }, { value: 'rojo', weight: 7 },
       { value: 'doble', weight: 6 + (this.flag('sistema') ? 4 : 0) }, { value: 'inestable', weight: 7 }, { value: 'elemental', weight: 7 },
     ]);
+    // El rango superior sale al azar (algo más a menudo que antes). Un portal rojo puede
+    // subir un rango más, aunque ya fuera superior: hasta dos por encima del tuyo.
+    let offset = safe ? this.rng.weighted([{ value: -1, weight: 30 }, { value: 0, weight: 70 }]) : this.rng.weighted([
+      { value: -1, weight: 18 }, { value: 0, weight: 52 }, { value: 1, weight: 25 }, { value: 2, weight: 5 },
+    ]);
+    if (kind === 'rojo' && offset < 2 && this.rng.chance(0.4)) offset++;
+    const rank = rankAt(ri + offset);
     const theme = this.pickTheme(rank);
     const element = kind === 'elemental' ? this.rng.pick(AFFINITY_IDS) : THEME_BY_ID[theme].element;
     const info = PORTAL_INFO[kind];
@@ -1372,7 +1396,7 @@ export class Game {
       id: `portal_${i}`,
       action: 'portal',
       label: `${th.icon} ${th.name} · ${info.name.toLowerCase()} · rango ${rank}`,
-      desc: `${AFFINITIES[element].icon} ${AFFINITIES[element].name}. ${this.elementAdvice(element)} ${info.desc}`,
+      desc: `${AFFINITIES[element].icon} ${AFFINITIES[element].name}. ${this.elementAdvice(element)} ${info.desc}${overText(rankIndex(rank) - rankIndex(this.p.rank))}`,
       cost: 1,
       payload: { rank, kind, element, theme },
     };
@@ -1719,7 +1743,10 @@ export class Game {
       case 'combate': {
         const big = this.p.level >= 8 ? 1 : 0.3;
         const n = this.rng.weighted([{ value: 1, weight: 40 }, { value: 2, weight: 45 }, { value: 3, weight: 20 * big }]);
-        startCombat(this, this.enemyGroup(rank, n), { type: 'dungeon', boss: false }, true);
+        // Desde el día 15, en portales C o más: 1 de cada 4 salas trae un ritual que cortar.
+        const ritual = rankIndex(rank) >= 2 && this.run.day >= 15 && this.rng.chance(0.25);
+        startCombat(this, this.enemyGroup(rank, ritual ? Math.max(2, n) : n), { type: 'dungeon', boss: false }, true);
+        if (ritual) startRitual(this);
         break;
       }
       case 'elite':
@@ -2007,9 +2034,14 @@ export class Game {
   // Herrero, tienda, mercader
   // ===================================================================
 
+  /** Multiplicador de precios del herrero (Inflación del Pacto y bendición de riqueza). */
+  smithMul(): number {
+    return (this.pact('precios') ? 1.25 : 1) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1);
+  }
+
   /** Forja: núcleo de jefe + esencias → arma con técnica propia de tu afinidad. */
   forgeCost(): { gold: number; mats: [string, number][] } {
-    return { gold: Math.round((250 + this.p.level * 18) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1)), mats: [['nucleo', 1], ['esencia_c', 3], ['esencia_e', 2]] };
+    return { gold: Math.round((250 + this.p.level * 18) * this.smithMul()), mats: [['nucleo', 1], ['esencia_c', 3], ['esencia_e', 2]] };
   }
 
   forge(): string {
@@ -2028,12 +2060,14 @@ export class Game {
     w.value = Math.round(w.value * 1.4);
     if (!this.addItem(w)) return 'No te cabe en la mochila.';
     this.mark(`Forjas ${w.name}`);
+    // En la Torre la run ya se liquidó: lo que hagas allí también cuenta para los logros.
+    if (this.run.tower) this.checkAchievements('win');
     return `Forjas ${w.name}: lleva la técnica «${SKILLS[w.skill].name}».`;
   }
 
   /** Coste de encantar con una gema. */
   enchantCost(e: Equipment): number {
-    return Math.round((60 + this.p.level * 6 + e.plus * 10) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1));
+    return Math.round((60 + this.p.level * 6 + e.plus * 10) * this.smithMul());
   }
 
   /** Gemas que tienes (id de material → cantidad). */
@@ -2069,11 +2103,15 @@ export class Game {
     return `${itemName(e)}: te protege de ${def.ward.map((s) => s).join(' y ')}.`;
   }
 
+  polishCost(): number {
+    return Math.round((80 + this.p.level * 4) * this.smithMul());
+  }
+
   /** Pule tres gemas iguales en una pulida. */
   polishGem(effect: string): string {
     const id = gemItemId(effect);
     if (this.countItem(id) < 3) return 'Necesitas tres gemas iguales.';
-    const cost = 80 + this.p.level * 4;
+    const cost = this.polishCost();
     if (this.p.gold < cost) return 'No tienes oro suficiente.';
     this.p.gold -= cost;
     for (let i = 0; i < 3; i++) this.consume(id);
@@ -2094,7 +2132,7 @@ export class Game {
 
   upgradeCost(e: Equipment): { gold: number; mats: [string, number][] } {
     const rm = RARITIES.indexOf(e.rarity) + 1;
-    const gold = Math.round(30 * Math.pow(e.plus + 1, 1.6) * (0.7 + rm * 0.3) * (this.p.blessings?.includes('b_yoo_riqueza') ? 0.85 : 1));
+    const gold = Math.round(30 * Math.pow(e.plus + 1, 1.6) * (0.7 + rm * 0.3) * this.smithMul());
     const tier = e.plus < 3 ? 'esencia_e' : e.plus < 6 ? 'esencia_c' : 'esencia_a';
     const mats: [string, number][] = [[tier, 1 + (e.plus % 3)]];
     if (e.plus >= 7) mats.push(['nucleo', 1]);
@@ -2142,7 +2180,7 @@ export class Game {
   }
 
   reforgeCost(e: Equipment): number {
-    return Math.round(60 + e.value * 0.6);
+    return Math.round((60 + e.value * 0.6) * this.smithMul());
   }
 
   reforge(e: Equipment): string {
@@ -2158,15 +2196,19 @@ export class Game {
     e.name = e.name.replace(/ \(maldit[oa]\)/, '');
     // Si cambia la afinidad de un arma con efecto, el efecto (y su nombre) siguen a la nueva afinidad.
     const oldFx = e.effect;
-    if (e.slot === 'arma' && e.effect && fresh.tag && fresh.tag !== e.tag) e.effect = TAG_EFFECT[fresh.tag];
-    e.tag = fresh.tag;
+    if (e.effectLv) {
+      // Encantada: la gema manda, conserva su efecto y su afinidad.
+    } else {
+      if (e.slot === 'arma' && e.effect && fresh.tag && fresh.tag !== e.tag) e.effect = TAG_EFFECT[fresh.tag];
+      e.tag = fresh.tag;
+    }
     if (e.effect !== oldFx) renameForEffect(e, oldFx);
     this.clampHp();
     return `Reforjado: ${describeBonus(e)}`;
   }
 
   fuseCost(a: Equipment, b: Equipment): number {
-    return Math.round(80 + (a.value + b.value) * 0.4);
+    return Math.round((80 + (a.value + b.value) * 0.4) * this.smithMul());
   }
 
   /** Dónde está equipado un objeto (o null si está en la mochila). */
@@ -2197,13 +2239,26 @@ export class Game {
     // Herencia: el objeto nuevo puede quedarse con rasgos de los dos que se funden.
     const inherited: string[] = [];
     const parents = [a, b];
+    // Una gema pasa entera (efecto, nivel y afinidad) y manda sobre lo demás.
+    const gemSrc = it.slot === 'arma' ? parents.filter((p) => p.effectLv && p.effect) : [];
+    const gemP = gemSrc.length ? this.rng.pick(gemSrc) : null;
+    if (gemP) {
+      const oldFx = it.effect;
+      it.effect = gemP.effect;
+      it.effectLv = gemP.effectLv;
+      const aff = GEMS[gemP.effect!]?.affinity;
+      if (aff) it.tag = aff;
+      else if (gemP.tag) it.tag = gemP.tag;
+      renameForEffect(it, oldFx);
+      inherited.push(`${GEMS[gemP.effect!]?.name.toLowerCase() ?? 'gema'}${(gemP.effectLv ?? 1) > 1 ? ' pulida' : ''}`);
+    }
     const tagSrc = parents.filter((p) => p.tag);
-    if (tagSrc.length && this.rng.chance(0.7)) {
+    if (!gemP && tagSrc.length && this.rng.chance(0.7)) {
       it.tag = this.rng.pick(tagSrc).tag;
       inherited.push(`afinidad ${AFFINITIES[it.tag as AffinityId]?.name ?? it.tag}`);
     }
     const fxSrc = parents.filter((p) => p.effect);
-    if (it.slot === 'arma' && fxSrc.length && this.rng.chance(0.7)) {
+    if (!gemP && it.slot === 'arma' && fxSrc.length && this.rng.chance(0.7)) {
       const oldFx = it.effect;
       it.effect = this.rng.pick(fxSrc).effect;
       renameForEffect(it, oldFx); // el nombre describe el efecto definitivo
@@ -2223,9 +2278,7 @@ export class Game {
         }
       }
     }
-    // Las gemas y la técnica de forja también se pueden heredar.
-    const gemSrc = parents.filter((p) => p.effectLv);
-    if (it.slot === 'arma' && gemSrc.length) { const p = gemSrc[0]; it.effect = p.effect; it.effectLv = p.effectLv; }
+    // La protección de gema y la técnica de forja también se heredan.
     const wardSrc = parents.find((p) => p.ward);
     if (wardSrc && it.slot !== 'arma') it.ward = wardSrc.ward;
     const skSrc = parents.find((p) => p.skill);
@@ -2429,16 +2482,11 @@ export class Game {
     }
     if (r.weekly) {
       const prev = m.weekly;
-      const better = !prev || prev.week !== r.weekly.week || (result === 'win' && prev.result !== 'win') || (result === prev.result && r.day > prev.day);
-      if (better) m.weekly = { week: r.weekly.week, result, day: r.day, level: this.p.level };
+      const rec = { week: r.weekly.week, result, day: r.day, level: this.p.level };
+      if (betterWeekly(prev, rec)) m.weekly = rec;
     }
     this.mark(result === 'win' ? 'Sobrevives al Gran Portal.' : `Caes en el día ${r.day}.`);
-    const got = ACHIEVEMENTS.filter((a) => !(m.achievements ?? []).includes(a.id) && a.check(this, result));
-    if (got.length) {
-      m.achievements = [...(m.achievements ?? []), ...got.map((a) => a.id)];
-      r.achNew = got.map((a) => a.id);
-      this.say('🏆 LOGROS', got.flatMap((a) => [`${a.name}: ${a.desc}`, `Insignia desbloqueada: ${a.insignia} (${a.insigniaDesc})`]), 'epic');
-    }
+    this.checkAchievements(result);
     const unlockedNow = !m.towerUnlocked && m.runsFinished >= TOWER_UNLOCK_RUNS;
     if (unlockedNow) m.towerUnlocked = true;
     r.dungeon = null;
@@ -2503,8 +2551,28 @@ export class Game {
     return Math.max(Math.round(10 + floor * 0.8), this.p.level + Math.floor(floor / 8));
   }
 
+  /** Vida extra de los enemigos de la Torre: crece más despacio desde el piso 26 (el reto lo ponen las condiciones). */
   towerMul(floor: number): number {
-    return 1 + floor / 90;
+    return floor <= 25 ? 1 + floor / 90 : 1 + 25 / 90 + (floor - 25) / 115;
+  }
+
+  /** Condición del tramo de 10 pisos actual (desde el piso 21). */
+  towerCondition(): (typeof TOWER_CONDITIONS)[number] | null {
+    const id = this.run.tower?.cond;
+    return TOWER_CONDITIONS.find((c) => c.id === id) ?? null;
+  }
+
+  private applyTowerCondition(): void {
+    const c = this.run.combat;
+    const cond = this.run.tower?.cond;
+    if (!c || !cond) return;
+    for (const e of c.enemies) {
+      if (cond === 'furia') e.atk = Math.round(e.atk * 1.15);
+      if (cond === 'coraza') e.statuses.push({ id: 'escudo', turns: 3, power: Math.round(e.maxHp * 0.12) });
+      if (cond === 'veloz') e.speed = Math.round((e.speed ?? e.agi) * 1.6);
+      if (cond === 'guardia' && e.guardMax) { e.guardMax += 1; e.guard = e.guardMax; }
+    }
+    if (cond === 'racion') c.mods.potionCap = 1;
   }
 
   enterTowerFloor(type: RoomType): void {
@@ -2513,18 +2581,28 @@ export class Game {
     t.rest = false;
     t.choices = []; // el piso queda pendiente hasta resolverse (settle)
     const f = t.floor;
+    // Cada 10 pisos (desde el 21) cambia la condición, y se anuncia al entrar al tramo.
+    if (f >= 21 && (f % 10 === 1 || !t.cond)) {
+      const pool = TOWER_CONDITIONS.filter((c) => c.id !== t.cond);
+      const next = this.rng.pick(pool);
+      t.cond = next.id;
+      this.say('TORRE', [`Pisos ${f - ((f - 1) % 10)}–${f - ((f - 1) % 10) + 9}: ${next.name}.`, next.desc], 'bad');
+    }
     const rank = this.towerRank(f);
     const lvl = this.towerLevel(f);
     switch (type) {
       case 'combate':
         startCombat(this, Array.from({ length: this.rng.int(2, 3) }, () => ({ def: '', level: lvl, rank, mul: this.towerMul(f) })), { type: 'tower', floor: f }, false);
+        this.applyTowerCondition();
         break;
       case 'elite':
         startCombat(this, Array.from({ length: this.rng.int(1, 2) }, () => ({ def: '', level: lvl + 2, rank, elite: true, mul: this.towerMul(f) })), { type: 'tower', floor: f }, false);
+        this.applyTowerCondition();
         break;
       case 'jefe': {
         const guardian = this.towerGuardian(f);
         startCombat(this, [{ def: guardian, level: lvl + 3, rank, boss: true, mul: this.towerMul(f) }], { type: 'tower', floor: f }, false);
+        this.applyTowerCondition();
         break;
       }
       case 'cofre':
@@ -2572,6 +2650,16 @@ export class Game {
     t.choices = this.towerChoices();
   }
 
+  /** Concede los logros que se cumplan ahora (idempotente: cada uno, una vez). */
+  checkAchievements(result: 'win' | 'lose'): void {
+    const m = this.meta;
+    const got = ACHIEVEMENTS.filter((a) => !(m.achievements ?? []).includes(a.id) && a.check(this, result));
+    if (!got.length) return;
+    m.achievements = [...(m.achievements ?? []), ...got.map((a) => a.id)];
+    this.run.achNew = [...(this.run.achNew ?? []), ...got.map((a) => a.id)];
+    this.say('🏆 LOGROS', got.flatMap((a) => [`${a.name}: ${a.desc}`, `Insignia desbloqueada: ${a.insignia} (${a.insigniaDesc})`]), 'epic');
+  }
+
   leaveTower(reason: 'retreat' | 'death'): void {
     const t = this.run.tower;
     if (!t) {
@@ -2587,12 +2675,30 @@ export class Game {
       `Legado para tu siguiente run: piso ${floor}.`,
       `Récord: piso ${this.meta.towerRecord}.`,
     ], reason === 'death' ? 'bad' : 'epic');
+    this.checkAchievements('win'); // la run se ganó antes de subir a la Torre
     this.run.tower = null;
     this.run.phase = 'ended';
   }
 }
 
 // ===== Datos auxiliares =====
+
+/** Condiciones de la Torre: rotan cada 10 pisos desde el 21. */
+export const TOWER_CONDITIONS = [
+  { id: 'furia', name: '🔥 Furia', desc: 'Los enemigos golpean un 15 % más fuerte.' },
+  { id: 'coraza', name: '🛡 Coraza', desc: 'Los enemigos empiezan con un escudo del 12 % de su vida (3 turnos).' },
+  { id: 'veloz', name: '💨 Celeridad', desc: 'Los enemigos son mucho más rápidos: casi siempre actúan antes que tú.' },
+  { id: 'guardia', name: '🧱 Guardia férrea', desc: 'La guardia enemiga tiene un punto más.' },
+  { id: 'racion', name: '🧪 Racionamiento', desc: 'Solo puedes beber 1 poción por combate.' },
+] as const;
+
+/** Aviso de un portal por encima de tu rango: más peligro y más recompensa. */
+function overText(over: number): string {
+  if (over <= 0) return '';
+  return over >= 2
+    ? ' ☠ Dos rangos por encima del tuyo: muy peligroso, pero +40 % de EXP y oro y mucho más botín del jefe.'
+    : ' ⚠ Por encima de tu rango: +20 % de EXP y oro y un botín extra del jefe.';
+}
 
 export const TOWER_TITLE = 'Conquistador de la Torre';
 

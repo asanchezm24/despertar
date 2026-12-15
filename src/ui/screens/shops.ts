@@ -94,7 +94,7 @@ export function smithScreen(app: App, g: Game): HTMLElement {
     detail ?? panel('Elige un objeto', h('p', { class: 'note' }, 'Toca un objeto (equipado o de la mochila) para mejorarlo, reforjarlo, encantarlo con una gema o fusionarlo con otro del mismo tipo.'),
       ...(all.length ? all.map((e) => itemRow(e, { onClick: () => { smithSel = e.uid; fuseSel = null; sfx.click(); app.render(); } })) : [h('p', { class: 'note' }, 'No tienes equipo.')])),
     polish.length ? panel('💎 Pulir gemas', h('p', { class: 'note' }, 'Tres gemas iguales → una pulida (el efecto en el arma es un 60 % más probable y fuerte).'),
-      ...polish.map((gm) => btn(`Pulir ${GEMS[gm.effect].name.toLowerCase()} (×${gm.qty})`, () => run((gg) => gg.polishGem(gm.effect)), { variant: 'ghost', hint: `🪙${80 + g.p.level * 4} · 3 gemas`, disabled: g.p.gold < 80 + g.p.level * 4 }))) : null,
+      ...polish.map((gm) => btn(`Pulir ${GEMS[gm.effect].name.toLowerCase()} (×${gm.qty})`, () => run((gg) => gg.polishGem(gm.effect)), { variant: 'ghost', hint: `🪙${g.polishCost()} · 3 gemas`, disabled: g.p.gold < g.polishCost() }))) : null,
     panel('🔥 Forja', h('p', { class: 'note' }, `Funde un núcleo de jefe en un arma nueva de tu afinidad con una técnica propia (se usa en combate mientras la lleves).`),
       btn('Forjar arma', () => run((gg) => gg.forge()), { hint: `🪙${g.forgeCost().gold} · ${g.forgeCost().mats.map(([m, n]) => `${MATERIALS[m].icon}×${n}`).join(' ')}`, disabled: g.p.gold < g.forgeCost().gold || g.forgeCost().mats.some(([m, n]) => g.countItem(m) < n) })),
   );

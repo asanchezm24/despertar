@@ -1,6 +1,6 @@
 import { h } from '../dom';
 import { bar, statusIcons, characterPortrait, btn } from '../components';
-import { POTION_LIMIT, STATUS_NAMES, actsFirst, combatItemUsable, finishCombat, playerAct, skillCost, skillPreview, skillUsable, skillUses, type PlayerAction } from '../../core/combat';
+import { POTION_LIMIT, STATUS_NAMES, actsFirst, marshalOrder, marshalReady, combatItemUsable, finishCombat, playerAct, skillCost, skillPreview, skillUsable, skillUses, type PlayerAction } from '../../core/combat';
 import { EVOLUTIONS, SKILL_MASTERY_USES, skillMasteryLevel } from '../../data/progression';
 import { AFFINITIES } from '../../data/affinities';
 import { AFFIXES } from '../../data/enemies';
@@ -20,7 +20,8 @@ import { combatFeed } from '../feed';
 import { hasShadowSprite, hunterSprite, shadowSprite } from '../pixel-art';
 import { enemySpriteFor } from '../../data/pixel-enemies';
 import { gridSvg } from '../../data/pixel';
-import { botCombatTurn } from '../../core/autoplay';
+import { resolveCombat } from '../../core/autoplay';
+import { toast } from '../system-window';
 import { battleStage } from '../battle-stage';
 
 /** «⚡ Resolver»: solo contra enemigos claramente inferiores (sin jefes ni élites). */
@@ -360,8 +361,11 @@ export function combatScreen(app: App, g: Game): HTMLElement {
       h('button', { class: tab === 'items' ? 'active' : '', onclick: () => { tab = 'items'; app.render(); } }, 'Objetos'),
       h('button', { class: boostOn ? 'active boost' : 'boost', disabled: !(c.impulse ?? 0), title: 'Gasta el Impulso acumulado en tu próximo ataque: +30 % por punto', onclick: () => { boostOn = !boostOn; app.render(); } }, `⚡ ${c.impulse ?? 0}/3`),
       h('button', { onclick: () => act({ type: 'defend' }) }, '🛡 Defender'),
+      c.allies.some((a) => a.role === 'summon' && a.hp > 0 && a.tags.includes('doble'))
+        ? h('button', { class: c.mods.marshal ? 'active boost' : 'boost', disabled: !marshalReady(c), title: 'Orden de Mariscal: 1 de Impulso, tus sombras Mariscal atacan dos veces esta ronda (luego descansan 2 rondas)', onclick: () => { sfx.click(); app.act((gg) => marshalOrder(gg)); } }, (c.mods.marshalCd ?? 0) > 0 && !c.mods.marshal ? `👑 ⏳${c.mods.marshalCd}` : '👑 Orden')
+        : null,
       h('button', { disabled: !c.canFlee, onclick: () => act({ type: 'flee' }) }, '🏃 Huir'),
-      easyFight(g) ? h('button', { class: 'boost', title: 'Combate fácil: se resuelve solo con una IA prudente', onclick: () => { sfx.click(); app.act((gg) => { for (let i = 0; i < 40 && gg.run.combat && !gg.run.combat.finished; i++) botCombatTurn(gg, gg.rng); }); } }, '⚡ Resolver') : null,
+      easyFight(g) ? h('button', { class: 'boost', title: 'Combate fácil: se resuelve solo con una IA prudente', onclick: () => { sfx.click(); let why: string = 'done'; app.act((gg) => { why = resolveCombat(gg, gg.rng); }); if (why === 'risk') toast('⚠ Resolver se detiene: tienes poca vida y ninguna curación disponible.'); else if (why === 'stuck') toast('⚠ Resolver se detiene: el combate no avanza.'); } }, '⚡ Resolver') : null,
     ),
     h('div', { class: 'combat-actions-scroll' },
       info && SKILLS[info] && tab === 'skills' ? skillInfo(g, info, target) : null,

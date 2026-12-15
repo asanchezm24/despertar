@@ -212,6 +212,18 @@ function spawnMinions(g: Game, combat: CombatState, defId: string, n: number, fr
   return out;
 }
 
+/** Un enemigo de la sala empieza un ritual de 2 rondas (matarlo o romper su guardia lo corta). */
+export function startRitual(g: Game): void {
+  const combat = g.run.combat;
+  if (!combat) return;
+  const e = [...enemyAlive(combat)].sort((a, b) => b.maxHp - a.maxHp)[1] ?? enemyAlive(combat)[0];
+  if (!e) return;
+  e.charge = { skill: 'ritual', turns: 2, text: 'Ritual' };
+  e.name = `${e.name} (canalizador)`;
+  planIntent(g, e);
+  combat.log.push(`🔮 ${e.name} empieza un ritual: en 2 rondas golpeará a todo tu grupo. Mátalo o rompe su guardia.`);
+}
+
 function playerCombatant(g: Game): Combatant {
   const d = g.d;
   return {
@@ -317,7 +329,7 @@ export function startCombat(g: Game, specs: EnemySpec[], context: CombatContext,
   const canFlee = fleeAllowed(g, specs, context, requestFlee);
   const enemies = specs.map((s, i) => buildEnemy(g, s, i));
   const combat: CombatState = {
-    allies: [playerCombatant(g), ...g.run.companions.filter((c) => c.hp > 0 && !c.injured && !(g.pact('soledad') && c.daysLeft !== 0 && g.run.phase === 'dungeon' && !!g.run.dungeon && rankIndex(g.run.dungeon.rank) > rankIndex(g.p.rank))).map(companionCombatant)],
+    allies: [playerCombatant(g), ...g.run.companions.filter((c) => c.hp > 0 && !c.injured && !(g.pact('soledad') && c.daysLeft === null && g.run.phase === 'dungeon' && !!g.run.dungeon && rankIndex(g.run.dungeon.rank) > rankIndex(g.p.rank))).map(companionCombatant)],
     enemies,
     turn: 1,
     log: [],
@@ -658,6 +670,14 @@ function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: num
       if (!combat.log.some((l) => l.includes('Aguante') && l.includes(target.name))) combat.log.push(`  🧱 Aguante: un solo golpe no puede quitarle a ${target.name} más de un ${Math.round(target.tough * 100)} % de vida.`);
     }
   }
+  // Primero el escudo; la fase cambia solo con la vida que de verdad pierde.
+  const shield = target.statuses.find((s) => s.id === 'escudo');
+  if (shield) {
+    const absorbed = Math.min(shield.power, dmg);
+    shield.power -= absorbed;
+    dmg -= absorbed;
+    if (shield.power <= 0) removeStatus(target, 'escudo');
+  }
   if (target.side === 'enemy' && target.phase && target.phase < 3) {
     const th = target.phase === 1 ? 0.66 : 0.33;
     const limit = Math.round(target.maxHp * th);
@@ -671,13 +691,6 @@ function dealDamage(g: Game, combat: CombatState, target: Combatant, amount: num
       target.guard = target.guardMax;
       combat.log.push(`  ⚠ FASE ${target.phase}: ${target.name} se libera de sus males, se vuelve inmune un turno y golpea más fuerte.`);
     }
-  }
-  const shield = target.statuses.find((s) => s.id === 'escudo');
-  if (shield) {
-    const absorbed = Math.min(shield.power, dmg);
-    shield.power -= absorbed;
-    dmg -= absorbed;
-    if (shield.power <= 0) removeStatus(target, 'escudo');
   }
   target.hp = Math.max(0, target.hp - dmg);
   if (target.role === 'player' && target.hp <= 0 && hasB(g, 'b_jinwoo_sombra') && !combat.mods.jwShadow) {
@@ -1026,6 +1039,21 @@ export type PlayerAction =
   | { type: 'defend' }
   | { type: 'flee' };
 
+/** ¿Puedes dar la orden de Mariscal? (una sombra Mariscal viva, 1 de Impulso y sin recuperación) */
+export function marshalReady(combat: CombatState): boolean {
+  return combat.allies.some((a) => a.role === 'summon' && a.hp > 0 && a.tags.includes('doble')) && (combat.impulse ?? 0) >= 1 && !(combat.mods.marshalCd ?? 0) && !combat.mods.marshal;
+}
+
+/** Orden de Mariscal: gasta 1 de Impulso; tus sombras Mariscal atacan dos veces esta ronda y luego descansan 2. */
+export function marshalOrder(g: Game): void {
+  const combat = g.run.combat;
+  if (!combat || !marshalReady(combat)) return;
+  combat.impulse = (combat.impulse ?? 0) - 1;
+  combat.mods.marshal = 1;
+  combat.mods.marshalCd = 3;
+  combat.log.push('👑 Orden de Mariscal: tus sombras de mayor rango atacarán dos veces esta ronda.');
+}
+
 export function skillUsable(g: Game, id: string): { ok: boolean; why?: string } {
   const c = g.run.combat!;
   const s = SKILLS[id];
@@ -1040,6 +1068,19 @@ export function skillUsable(g: Game, id: string): { ok: boolean; why?: string } 
   return { ok: true };
 }
 
+function applyDefend(g: Game, combat: CombatState, pl: Combatant): void {
+  combat.defending = true;
+  const wall = hasTier(g.p.classId, g.p.level, 'muralla');
+  addStatus(combat, pl, 'escudo', 1, Math.round((pl.def * 2 + pl.maxHp * 0.08) * (wall ? 1.5 : 1)));
+  if (wall) {
+    addStatus(combat, pl, 'provocar', 1, 0);
+    combat.log.push('🧱 Muralla: provocas a los enemigos.');
+  }
+  g.p.mp = Math.min(g.d.maxMp, g.p.mp + Math.round(g.d.maxMp * 0.12));
+  combat.log.push('Te pones en guardia y recuperas algo de maná.');
+  if (classPassive(g) === 'combo') combat.mods.combo = 0;
+}
+
 export function playerAct(g: Game, action: PlayerAction): void {
   const combat = g.run.combat;
   if (!combat || combat.finished) return;
@@ -1047,6 +1088,12 @@ export function playerAct(g: Game, action: PlayerAction): void {
   combat.log = combat.log.slice(-30);
   combat.log.push(`— Turno ${combat.turn} —`);
   combat.defending = false;
+  // La guardia cuenta desde que la eliges, también contra los enemigos más rápidos.
+  let guarded = false;
+  if (action.type === 'defend' && !hasStatus(pl, 'aturdido')) {
+    applyDefend(g, combat, pl);
+    guarded = true;
+  }
   // Orden por velocidad: los enemigos más rápidos que tú actúan antes.
   const plSpeed = pl.speed ?? pl.agi;
   const early = enemyAlive(combat).filter((e) => (e.speed ?? e.agi) > plSpeed && !e.broken);
@@ -1081,18 +1128,7 @@ export function playerAct(g: Game, action: PlayerAction): void {
         useCombatItem(g, combat, pl, action.id);
         break;
       case 'defend':
-        combat.defending = true;
-        {
-          const wall = hasTier(g.p.classId, g.p.level, 'muralla');
-          addStatus(combat, pl, 'escudo', 1, Math.round((pl.def * 2 + pl.maxHp * 0.08) * (wall ? 1.5 : 1)));
-          if (wall) {
-            addStatus(combat, pl, 'provocar', 1, 0);
-            combat.log.push('🧱 Muralla: provocas a los enemigos.');
-          }
-        }
-        g.p.mp = Math.min(g.d.maxMp, g.p.mp + Math.round(g.d.maxMp * 0.12));
-        combat.log.push('Te pones en guardia y recuperas algo de maná.');
-        if (classPassive(g) === 'combo') combat.mods.combo = 0;
+        if (!guarded) applyDefend(g, combat, pl);
         break;
       case 'flee': {
         if (!combat.canFlee) {
@@ -1462,7 +1498,7 @@ function extractShadow(g: Game, combat: CombatState): void {
   if (g.rng.chance(best.boss ? 0.6 : 0.85)) {
     combat.log.push(`«Levántate». La sombra de ${best.name} se alza.`);
     if (g.p.shadows.length < 6 && !g.p.shadows.includes(sid)) {
-      g.p.shadows.push(sid);
+      g.addShadow(sid);
       g.resonance(5);
       g.say('EXTRACCIÓN DE SOMBRAS', [`La sombra «${SUMMONS[sid].name}» se une a tu ejército de forma permanente.`], 'epic');
     }
@@ -1480,13 +1516,16 @@ function extractShadow(g: Game, combat: CombatState): void {
 function alliesTurn(g: Game, combat: CombatState): void {
   const reps = combat.mods.command ? 2 : 1;
   combat.mods.command = 0;
+  const marshal = combat.mods.marshal ?? 0;
+  combat.mods.marshal = 0;
+  if ((combat.mods.marshalCd ?? 0) > 0) combat.mods.marshalCd--;
   for (const a of [...combat.allies]) {
     if (a.role === 'player' || a.hp <= 0) continue;
     if (!enemyAlive(combat).length) return;
     const stunned = hasStatus(a, 'aturdido');
     consumeControl(a);
     if (stunned) continue;
-    const times = a.role === 'summon' ? reps * (a.tags.includes('doble') ? 2 : 1) : 1;
+    const times = a.role === 'summon' ? reps * (a.tags.includes('doble') && marshal ? 2 : 1) : 1;
     for (let i = 0; i < times; i++) {
       if (!enemyAlive(combat).length) return;
       if (a.role === 'summon') summonAct(g, combat, a);
@@ -1627,6 +1666,49 @@ function bossPhase(combat: CombatState, e: Combatant): void {
 function bossKitTurn(g: Game, combat: CombatState, e: Combatant): boolean {
   const kit = e.kit ? BOSS_KITS[e.kit] : undefined;
   const used = (combat.kitUsed ??= []);
+  // Ritual de una sala normal: si no lo cortas a tiempo, golpea a todo tu grupo.
+  if (e.charge?.skill === 'ritual') {
+    e.charge.turns--;
+    if (e.charge.turns > 0) {
+      combat.log.push(`🔮 ${e.name} sigue con el ritual (${e.charge.turns}). Mátalo o rompe su guardia.`);
+      planIntent(g, e);
+      return true;
+    }
+    e.charge = undefined;
+    combat.log.push(`🔮 ¡${e.name} completa el ritual!`);
+    for (const t of allyAlive(combat)) {
+      let dmg = Math.round(t.maxHp * 0.22);
+      if (t.role === 'player' && combat.defending) dmg = Math.round(dmg * 0.4);
+      const real = dealDamage(g, combat, t, dmg, e);
+      combat.log.push(`  ${real} a ${t.name}${t.hp <= 0 ? ' — cae' : ''}`);
+    }
+    return true;
+  }
+  // Fase 2: llega una escolta que sostiene el escudo del jefe mientras viva.
+  if (e.boss && (e.phase ?? 0) >= 2 && !used.includes(`${e.uid}:warden`)) {
+    used.push(`${e.uid}:warden`);
+    const m = spawnMinions(g, combat, '', 1, e);
+    if (m[0]) {
+      m[0].warden = e.uid;
+      m[0].name = `${m[0].name} (escolta)`;
+      combat.log.push(`🛡 ${m[0].name} protege a ${e.name}: mientras viva, renueva su escudo.`);
+    }
+  }
+  if (e.boss && combat.enemies.some((w) => w.warden === e.uid && w.hp > 0)) {
+    // Renueva (no acumula) un escudo del 6 % de su vida.
+    const cap = Math.round(e.maxHp * 0.06);
+    const cur = e.statuses.find((x) => x.id === 'escudo');
+    if (cur) { cur.power = Math.max(cur.power, cap); cur.turns = Math.max(cur.turns, 2); }
+    else e.statuses.push({ id: 'escudo', turns: 2, power: cap });
+  }
+  // Fase 3: golpe desesperado de dos turnos; romperle la guardia lo cancela y lo deja expuesto.
+  if (e.boss && (e.phase ?? 0) >= 3 && kit?.ultimate && !e.charge && !used.includes(`${e.uid}:desp`)) {
+    used.push(`${e.uid}:desp`);
+    e.charge = { skill: 'ultimate', turns: 2, text: kit.ultimate.name };
+    combat.log.push(`⚠ ${e.name} lo apuesta todo a ${kit.ultimate.name}. Rómpele la guardia para cancelarlo o defiéndete.`);
+    planIntent(g, e);
+    return true;
+  }
   if (kit?.summon) {
     kit.summon.at.forEach((at, i) => {
       const key = `${e.uid}:s${i}`;
@@ -1993,12 +2075,16 @@ export function finishCombat(g: Game): void {
   let exp = 0;
   let gold = 0;
   let rolls = 0;
+  // Portales por encima de tu rango pagan más; repetir portales inferiores, menos (desde el día 12).
+  const dgr = ctx.type === 'dungeon' && g.run.dungeon ? rankIndex(g.run.dungeon.rank) - rankIndex(g.p.rank) : 0;
+  const over = Math.max(0, dgr);
+  const rankMul = over ? 1 + over * 0.2 : dgr < 0 && g.run.day >= 12 ? 0.8 : 1;
   for (const e of combat.enemies) {
     const elite = !!e.affixes || e.name.includes('élite');
-    const mul = (e.boss ? 5 : 1) * (elite ? 2 : 1) * (e.minion ? 0.4 : 1) * (e.hunter ? 1.5 : 1) * (1 + (g.run.threat ?? 0) * 0.05);
+    const mul = (e.boss ? 5 : 1) * (elite ? 2 : 1) * (e.minion ? 0.4 : 1) * (e.hunter ? 1.5 : 1) * (1 + (g.run.threat ?? 0) * 0.05) * rankMul;
     exp += (10 + e.level * 4.5) * mul;
     gold += (4 + e.level * 1.8) * mul;
-    if (e.boss) rolls += 2;
+    if (e.boss) rolls += 2 + over;
     else if (elite || e.name === 'Mímico') rolls += 1;
     else if (g.rng.chance(0.25)) rolls += 1;
   }
@@ -2031,11 +2117,11 @@ export function finishCombat(g: Game): void {
   if (g.p.shadows.length) {
     const xp = (g.p.shadowXp ??= {});
     const gain = combat.reward.boss ? 2 : 1;
-    for (const sid of g.p.shadows) {
+    for (const sid of new Set(g.p.shadows)) {
       const before = shadowRank(xp[sid] ?? 0);
       xp[sid] = (xp[sid] ?? 0) + gain;
       const after = shadowRank(xp[sid]);
-      if (after > before) g.say('SOMBRAS', [`${SUMMONS[sid]?.name ?? sid} asciende a ${SHADOW_RANKS[after].name}.`, after >= 4 ? 'Ahora ataca dos veces por turno.' : `+${after * 25} % de vida y ataque.`], 'epic');
+      if (after > before) g.say('SOMBRAS', [`${SUMMONS[sid]?.name ?? sid} asciende a ${SHADOW_RANKS[after].name}.`, after >= 4 ? 'Ahora puedes darle la Orden de Mariscal (1 de Impulso): ataca dos veces esa ronda.' : `+${after * 25} % de vida y ataque.`], 'epic');
     }
   }
   // «¡Levántate!»: extracción de sombras tras un jefe o una élite.
@@ -2051,7 +2137,7 @@ export function finishCombat(g: Game): void {
     }
   }
   const rank = combat.reward.rank;
-  if (rolls > 0 && ctx.type !== 'exam') g.giveLoot(rank, Math.min(4, rolls), combat.reward.boss ? 0.5 : 0, 'BOTÍN');
+  if (rolls > 0 && ctx.type !== 'exam') g.giveLoot(rank, Math.min(4 + over, rolls), combat.reward.boss ? 0.5 + over * 0.2 : 0, 'BOTÍN');
 
   switch (ctx.type) {
     case 'dungeon':
