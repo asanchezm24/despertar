@@ -9,6 +9,7 @@ import { BASE_CLASSES, CLASSES, CLASS_REQ, HYBRIDS } from '../data/classes';
 import { CONSUMABLES, RARITY_INFO } from '../data/items';
 import { SKILLS, skillsInPool } from '../data/skills';
 import { weeklyRule } from '../data/weekly';
+import type { HunterLook } from '../data/pixel';
 import { GEMS, GEM_IDS, gemItemId, parseGem } from '../data/gems';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { BAD_TRAITS, GOOD_TRAITS, TRAITS, TRAIT_DAYS } from '../data/stress';
@@ -54,6 +55,7 @@ export const CLASS_CHANGE_LEVEL = 10;
 export interface CreationInput {
   name: string;
   portrait: number;
+  look?: HunterLook;
   affinity: AffinityId;
   answers: TestAnswer[];
   secondAffinity?: AffinityId;
@@ -241,6 +243,7 @@ export class Game {
     const player: Player = {
       name: input.name.trim() || 'Cazador',
       portrait: input.portrait,
+      look: input.look,
       level: 1,
       exp: 0,
       rank,

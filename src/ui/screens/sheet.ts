@@ -14,6 +14,7 @@ import type { App } from '../app';
 import { FUSIONS, FUSION_BY_ID } from '../../data/fusions';
 import { BLESSING_BY_ID, BOND_BLESS, BOND_DUO } from '../../data/blessings';
 import { CHARACTERS } from '../../data/characters';
+import { hunterSprite, shadowSprite, hasShadowSprite } from '../pixel-art';
 import { TRAITS } from '../../data/stress';
 
 const STANCE_LABEL = { equilibrado: '⚖ Equilibrado', agresivo: '⚔ Agresivo', defensivo: '🛡 Defensivo', apoyo: '✚ Apoyo' } as const;
@@ -90,7 +91,7 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
 
   return h('main', { class: 'screen screen-top' },
     h('div', { class: 'overlay-head' }, h('h1', {}, '👤 Estado'), btn('✕', () => app.close(), { variant: 'ghost' })),
-    h('div', { class: 'sheet-id' }, playerPortrait(p.portrait, 72), h('div', {},
+    h('div', { class: 'sheet-id' }, playerPortrait(p.portrait, 72), hunterSprite(p.look, 2, 'idle sheet-sprite'), h('div', {},
       h('div', { class: 'hud-name' }, p.name, h('span', { class: `rank-badge rank-${p.rank}` }, p.rank)),
       h('div', { class: 'hud-sub' }, `Nivel ${p.level} · EXP ${p.exp}/${expToNext(p.level)}`),
       h('div', { class: 'hud-sub' }, cls ? `${cls.icon} ${cls.name}` : 'Sin clase (cambio de clase al nivel 10)'),
@@ -101,7 +102,7 @@ export function sheetScreen(app: App, g: Game): HTMLElement {
       const xp = p.shadowXp?.[sid] ?? 0;
       const r = shadowRank(xp);
       const next = SHADOW_RANKS[r + 1];
-      return h('div', { class: 'companion-row' }, h('div', { class: 'ally-icon' }, SUMMONS[sid]?.icon ?? '🌑'),
+      return h('div', { class: 'companion-row' }, hasShadowSprite(sid) ? shadowSprite(sid, 1.5, 'idle') : h('div', { class: 'ally-icon' }, SUMMONS[sid]?.icon ?? '🌑'),
         h('div', { class: 'item-main' }, h('span', { class: 'item-name' }, `${SUMMONS[sid]?.name ?? sid} · ${SHADOW_RANKS[r].name}`),
           next ? bar(xp - SHADOW_RANKS[r].xp, next.xp - SHADOW_RANKS[r].xp, 'exp', `${xp}/${next.xp} para ${next.name}`) : h('span', { class: 'item-desc' }, 'Rango máximo: ataca dos veces')));
     })) : null,

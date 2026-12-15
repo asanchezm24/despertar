@@ -7,6 +7,7 @@ import { CLASSES } from '../../data/classes';
 import { AFFINITIES, awakeningFor } from '../../data/affinities';
 import { SYNERGY_BY_ID } from '../../data/synergies';
 import { FUSION_BY_ID } from '../../data/fusions';
+import { hasShadowSprite, shadowSprite } from '../pixel-art';
 import { SUMMONS } from '../../data/enemies';
 import { masteryPath } from '../../data/mastery';
 import { CHARACTERS } from '../../data/characters';
@@ -216,6 +217,7 @@ export function sceneScreen(app: App, g: Game, scene: Scene): HTMLElement {
       if (scene.last === 'ok') lines.push(owned ? '✦ La sombra se funde con la tuya: +5 de experiencia.' : `✦ «Levántate». ${sm?.name} se une a tu ejército.`);
       else if (scene.last === 'fail') lines.push(scene.tries > 0 ? '✖ La sombra se resiste. Inténtalo otra vez.' : '✖ La sombra se disipa.');
       return h('main', { class: 'screen' },
+        hasShadowSprite(scene.shadow) ? h('div', { class: `extract-sprite${scene.last === 'ok' ? ' risen' : ''}` }, shadowSprite(scene.shadow, 4, 'idle')) : null,
         systemWindow({
           title: '¡LEVÁNTATE!',
           lines,

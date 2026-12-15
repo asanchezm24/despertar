@@ -1,5 +1,5 @@
 import { h } from '../dom';
-import { bar, statusIcons, characterPortrait, playerPortrait, btn } from '../components';
+import { bar, statusIcons, characterPortrait, btn } from '../components';
 import { POTION_LIMIT, STATUS_NAMES, actsFirst, combatItemUsable, finishCombat, playerAct, skillCost, skillPreview, skillUsable, skillUses, type PlayerAction } from '../../core/combat';
 import { EVOLUTIONS, SKILL_MASTERY_USES, skillMasteryLevel } from '../../data/progression';
 import { AFFINITIES } from '../../data/affinities';
@@ -10,13 +10,14 @@ import { FUSIONS, RESONANCE_WORD } from '../../data/fusions';
 import { SKILLS } from '../../data/skills';
 import { CONSUMABLES } from '../../data/items';
 import type { Game } from '../../core/game';
-import type { Combatant } from '../../core/types';
+import type { CombatState, Combatant } from '../../core/types';
 import type { App } from '../app';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
 import { ENEMY_IMAGES, SUMMON_IMAGES, artUrl } from '../../data/art';
 import { enemyArt, enemyArtId, hasEnemyArt } from '../enemy-art';
 import { combatFeed } from '../feed';
+import { hasShadowSprite, hunterSprite, shadowSprite } from '../pixel-art';
 import { botCombatTurn } from '../../core/autoplay';
 
 /** «⚡ Resolver»: solo contra enemigos claramente inferiores (sin jefes ni élites). */
@@ -34,6 +35,42 @@ let info: string | null = null;
 let boostOn = false;
 /** Vida anterior de cada combatiente: para los números flotantes. */
 let prevHp = new Map<string, number>();
+let prevLog = 0;
+/** Animaciones de este render (uid → clases) y color del impacto. */
+const fx = new Map<string, string>();
+const fxColor = new Map<string, string>();
+let screenFx = '';
+
+const EL_COLOR: Record<string, string> = { fuego: '#ff6a3a', agua: '#3aa8ff', rayo: '#ffe14a', tierra: '#c08a4a', viento: '#9effc0', hielo: '#aef0ff', luz: '#fff3a8', sombra: '#a06bff' };
+
+/** Compara con el render anterior para decidir qué se anima (quién ataca, quién recibe, quién cae). */
+function computeFx(c: CombatState): void {
+  fx.clear();
+  fxColor.clear();
+  screenFx = '';
+  const lines = c.log.slice(prevLog);
+  prevLog = c.log.length;
+  if (!lines.length || !prevHp.size) return;
+  const add = (uid: string, k: string) => fx.set(uid, `${fx.get(uid) ?? ''} ${k}`.trim());
+  const used = lines.map((l) => /^Usas (.+?)\./.exec(l)?.[1]).find(Boolean);
+  const sk = used ? Object.values(SKILLS).find((s) => s.name === used) : undefined;
+  const el = sk ? skillElement(sk.tags) : undefined;
+  const pl = c.allies.find((a) => a.role === 'player');
+  if (used && pl) add(pl.uid, 'fx-lunge');
+  for (const x of [...c.enemies, ...c.allies]) {
+    const before = prevHp.get(x.uid);
+    if (before === undefined) continue;
+    if (x.hp < before) {
+      add(x.uid, 'fx-hit');
+      if (x.side === 'enemy') fxColor.set(x.uid, (el && EL_COLOR[el]) || '#ffffff');
+    }
+    if (before > 0 && x.hp <= 0) add(x.uid, 'fx-die');
+  }
+  for (const e of c.enemies) if (e.hp > 0 && lines.some((l) => l.startsWith(`${e.name} usa`))) add(e.uid, 'fx-attack');
+  for (const a of c.allies) if (a.role !== 'player' && a.hp > 0 && lines.some((l) => l.startsWith(`${a.name} `) && !l.includes(' a '))) add(a.uid, 'fx-lunge');
+  if (lines.some((l) => l.includes('crítico'))) screenFx = ' fx-shake';
+  else if (lines.some((l) => l.includes('GUARDIA ROTA') || l.includes('FASE'))) screenFx = ' fx-shake';
+}
 let prevCombat: unknown = null;
 
 function floatNum(uid: string, hp: number): HTMLElement | null {
@@ -133,7 +170,8 @@ function enemyCard(g: Game, c: Combatant, selected: boolean, onPick: () => void)
   const weakShown = c.element ? weaknessesOf(c.element).filter((w) => known.includes(w)) : [];
   return h(
     'button',
-    { class: `enemy-card${selected ? ' selected' : ''}${dead ? ' dead' : ''}${c.boss ? ' boss' : ''}`, onclick: dead ? undefined : onPick, disabled: dead },
+    { class: `enemy-card${selected ? ' selected' : ''}${dead ? ' dead' : ''}${c.boss ? ' boss' : ''} ${fx.get(c.uid) ?? ''}`, style: fxColor.get(c.uid) ? `--fx:${fxColor.get(c.uid)}` : undefined, onclick: dead ? undefined : onPick, disabled: dead },
+    fx.get(c.uid)?.includes('fx-hit') ? h('span', { class: 'fx-spark' }) : null,
     c.role === 'enemy' && c.portrait !== '📦' && hasEnemyArt(enemyArtId(c.refId, c.art), c.art ?? c.refId)
       ? enemyArt(enemyArtId(c.refId, c.art), c.tags, !!c.boss, combat.enemies.length >= 4 ? 50 : c.boss ? 84 : 62, c.art ?? c.refId)
       : h('div', { class: 'enemy-icon' }, c.portrait ?? '👾'),
@@ -151,16 +189,19 @@ function enemyCard(g: Game, c: Combatant, selected: boolean, onPick: () => void)
 }
 
 function allyChip(g: Game, c: Combatant): HTMLElement {
+  const anim = fx.get(c.uid) ?? '';
   const face = c.role === 'player'
-    ? playerPortrait(g.p.portrait, 34)
+    ? hunterSprite(g.p.look, 2, `idle ${anim}`)
     : c.role === 'companion' && c.portrait
       ? characterPortrait(c.portrait, 34)
+      : c.role === 'summon' && hasShadowSprite(c.refId)
+        ? shadowSprite(c.refId, 1.5, `idle ${anim}`)
       : c.role === 'summon' && summonArtUrl(c.refId)
         ? h('div', { class: 'ally-icon has-img' }, h('img', { src: summonArtUrl(c.refId)!, alt: '', decoding: 'async' }))
         : h('div', { class: 'ally-icon' }, c.portrait ?? (c.role === 'companion' ? '🧑' : '✦'));
   return h(
     'div',
-    { class: `ally-chip ${c.role}${c.hp <= 0 ? ' dead' : ''}` },
+    { class: `ally-chip ${c.role}${c.hp <= 0 ? ' dead' : ''}${anim.includes('hit') ? ' fx-hit' : ''}` },
     floatNum(c.uid, c.hp),
     face,
     h('div', { class: 'ally-info' }, h('div', { class: 'ally-name' }, c.name), bar(c.hp, c.maxHp, 'hp'), statusIcons(c.statuses)),
@@ -208,7 +249,8 @@ export function combatScreen(app: App, g: Game): HTMLElement {
 
   const enemies = h('div', { class: 'enemy-grid' }, ...c.enemies.map((e) => enemyCard(g, e, e.uid === target, () => { target = e.uid; sfx.click(); app.render(); })));
   const allies = h('div', { class: 'ally-row' }, ...c.allies.map((a) => allyChip(g, a)));
-  if (prevCombat !== c) { prevCombat = c; prevHp = new Map(); }
+  if (prevCombat !== c) { prevCombat = c; prevHp = new Map(); prevLog = c.log.length; }
+  computeFx(c);
   const log = combatFeed(c, () => app.render());
   const mp = h('div', { class: 'mp-line' }, bar(g.p.mp, g.d.maxMp, 'mp', `◆ Maná ${g.p.mp}/${g.d.maxMp}`));
 
@@ -259,7 +301,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
 
   const screen = h(
     'main',
-    { class: 'screen screen-top combat-screen' },
+    { class: `screen screen-top combat-screen${screenFx}` },
     h('div', { class: 'combat-head' }, ctxLabel),
     enemies,
     alive.length > 1 ? h('p', { class: 'note target-hint' }, 'Toca un enemigo para elegir a quién atacas.') : null,

@@ -105,6 +105,8 @@ export type Item = Equipment | Consumable | Material;
 export interface Player {
   name: string;
   portrait: number;
+  /** Aspecto del sprite de píxeles (creación del personaje). */
+  look?: import('../data/pixel').HunterLook;
   level: number;
   exp: number;
   rank: Rank;

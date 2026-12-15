@@ -11,6 +11,8 @@ import { Game, RELICS } from '../../core/game';
 import { PACT, pactHeat, pactLevel } from '../../data/pact';
 import { weekId, weeklyRule } from '../../data/weekly';
 import { ACH_BY_ID } from '../../data/achievements';
+import { EYE_COLORS, HAIR_COLORS, HUNTER_HAIRS, HUNTER_OUTFITS, OUTFIT_COLORS, PANTS_COLORS, SKIN_TONES, type HunterLook } from '../../data/pixel';
+import { hunterSprite } from '../pixel-art';
 import { legacy } from '../../core/meta';
 import { Rng } from '../../core/rng';
 import { STAT_KEYS, type AffinityId } from '../../core/types';
@@ -31,6 +33,7 @@ interface Draft {
   answers: TestAnswer[];
   threat: number;
   pact: string[];
+  look: HunterLook;
   insignia: string | null;
   daily: boolean;
   weekly: boolean;
@@ -53,6 +56,10 @@ function newDraft(): Draft {
     answers: [],
     threat: 0,
     pact: [],
+    look: {
+      skin: rng.pick(SKIN_TONES), hair: rng.pick(Object.keys(HUNTER_HAIRS)), hairColor: rng.pick(HAIR_COLORS), eyes: rng.pick(EYE_COLORS),
+      outfit: rng.pick(Object.keys(HUNTER_OUTFITS)), outfitColor: rng.pick(OUTFIT_COLORS), pants: rng.pick(PANTS_COLORS),
+    },
     insignia: null,
     daily: false,
     weekly: false,
@@ -88,6 +95,7 @@ export function creationScreen(app: App): HTMLElement {
       systemWindow({ title: 'REGISTRO', lines: ['Registro de nuevo cazador.'], typeSpeed: 0 }),
       panel('Nombre', input),
       panel('Retrato', grid),
+      panel('Aspecto del cazador', lookEditor(d.look, rerender)),
       h('div', { class: 'row' },
         btn('Volver', back, { variant: 'ghost' }),
         btn('Siguiente', () => { d.step = 'affinity'; sfx.select(); rerender(); }),
@@ -199,6 +207,7 @@ export function creationScreen(app: App): HTMLElement {
                 secondAffinity: d.second ?? undefined,
                 relic: d.relic ?? undefined,
                 pact: d.pact,
+                look: d.look,
                 insignia: d.insignia ?? undefined,
                 daily: d.daily ? today() : undefined,
                 weekly: d.weekly ? weekId() : undefined,
@@ -242,4 +251,25 @@ export function creationScreen(app: App): HTMLElement {
       app.newGame(g);
     }),
   );
+}
+
+/** Editor del sprite: peinado, ropa y colores, con vista previa animada. */
+function lookEditor(look: HunterLook, rerender: () => void): HTMLElement {
+  const set = <K extends keyof HunterLook>(k: K, v: HunterLook[K]) => { look[k] = v; sfx.click(); rerender(); };
+  const swatches = (k: 'skin' | 'hairColor' | 'eyes' | 'outfitColor' | 'pants', colors: string[]) =>
+    h('div', { class: 'swatches' }, ...colors.map((c) => h('button', { class: `swatch${look[k] === c ? ' selected' : ''}`, style: `background:${c}`, title: c, onclick: () => set(k, c) })));
+  const chips = (k: 'hair' | 'outfit', opts: Record<string, { name: string }>) =>
+    h('div', { class: 'chip-row' }, ...Object.entries(opts).map(([id, o]) => h('button', { class: `chip${look[k] === id ? ' selected' : ''}`, onclick: () => set(k, id) }, o.name)));
+  const row = (label: string, el: HTMLElement) => h('div', {}, h('div', { class: 'row-label' }, label), el);
+  return h('div', { class: 'look-editor' },
+    h('div', { class: 'look-preview' }, hunterSprite(look, 4, 'idle')),
+    h('div', { class: 'look-opts' },
+      row('Peinado', chips('hair', HUNTER_HAIRS)),
+      row('Color de pelo', swatches('hairColor', HAIR_COLORS)),
+      row('Piel', swatches('skin', SKIN_TONES)),
+      row('Ojos', swatches('eyes', EYE_COLORS)),
+      row('Ropa', chips('outfit', HUNTER_OUTFITS)),
+      look.outfit !== 'traje' ? row('Color de la ropa', swatches('outfitColor', OUTFIT_COLORS)) : null,
+      row('Pantalón', swatches('pants', PANTS_COLORS)),
+    ));
 }
