@@ -1158,3 +1158,21 @@ button, a, input, select { touch-action: manipulation; }
 .best-sprite { display: flex; align-items: flex-end; justify-content: center; width: 100%; }
 .best-svg svg { width: 100%; height: 100%; display: block; }
 .best-sprite.unknown svg { filter: brightness(0) opacity(.55); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.target-select { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.target-select::-webkit-scrollbar { display: none; }
+.ts-btn { flex: 1 0 auto; min-width: 96px; max-width: 160px; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 10px; position: relative; border-radius: 10px; border: 1px solid rgba(120, 160, 255, 0.25); background: rgba(10, 16, 34, 0.85); color: inherit; font: inherit; text-align: left; }
+.ts-btn.selected { border-color: #ffe14a; box-shadow: 0 0 0 1px #ffe14a inset; }
+.ts-btn.boss { border-color: rgba(255, 60, 60, 0.6); }
+.ts-btn:focus-visible { outline: 2px solid #7ad8ff; outline-offset: 2px; }
+.ts-name { font-size: 12px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
+.ts-hp { height: 4px; background: rgba(0, 0, 0, 0.6); border-radius: 2px; overflow: hidden; }
+.ts-hp i { display: block; height: 100%; background: linear-gradient(#ff7a7a, #d02a3a); }
+.ts-intent { position: absolute; top: 3px; right: 6px; font-size: 11px; color: #ffcf4a; }
+.ts-intent.charge { color: #ff5a5a; }
+/* Menos trabajo para el iPhone: las figuras no se repintan al animar el resto */
+.battle-stage .unit { will-change: transform; }
+.battle-stage .stage-bg { contain: strict; }
+.stage-bg img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center bottom; image-rendering: pixelated; }
+.unit .pose img { width: 100%; height: 100%; display: block; image-rendering: pixelated; -webkit-user-drag: none; pointer-events: none; }
+.battle-stage.crowded .unit-name { display: none; }

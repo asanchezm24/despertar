@@ -263,6 +263,40 @@ function hitPrim(p: Prim, x: number, y: number): Hit | null {
   return { m: p.m, z: p.z, g: p.g, nx, ny, nz: Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)) };
 }
 
+/**
+ * Cuadrícula de colores → PNG (data URL). En el iPhone una imagen se pinta mucho más
+ * deprisa que un SVG con miles de <rect>, y el navegador la decodifica una sola vez.
+ */
+const pngCache = new Map<string, string>();
+export function gridPng(key: string, grid: string[][], flip = false): string {
+  const hit = pngCache.get(key);
+  if (hit) return hit;
+  if (typeof document === 'undefined') return '';
+  const H = grid.length, W = grid[0]?.length ?? 0;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return '';
+  const img = ctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const c = grid[y][flip ? W - 1 - x : x];
+      if (!c) continue;
+      const n = parseInt(c.slice(1), 16);
+      const i = (y * W + x) * 4;
+      img.data[i] = (n >> 16) & 255;
+      img.data[i + 1] = (n >> 8) & 255;
+      img.data[i + 2] = n & 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const url = cv.toDataURL('image/png');
+  pngCache.set(key, url);
+  return url;
+}
+
 /** Cuadrícula de colores → SVG con tramos horizontales agrupados. */
 export function colorGridSvg(grid: string[][], scale = 3, flip = false): string {
   const H = grid.length, W = grid[0]?.length ?? 0;

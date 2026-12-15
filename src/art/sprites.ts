@@ -1,17 +1,18 @@
 // Sprites de combate laterales (cacheados como SVG).
-import { colorGridSvg } from './pxgen';
+import { colorGridSvg, gridPng } from './pxgen';
 import { hunter, spider, wolf, type Built, type HunterParts, type Pose } from './models';
 import type { HunterLook } from '../data/pixel';
 import { DEFAULT_LOOK } from '../data/pixel';
 
-const cache = new Map<string, { svg: string; w: number; h: number }>();
+export interface SpriteImg { svg: string; w: number; h: number; png?: () => string }
+const cache = new Map<string, SpriteImg>();
 
-function build(key: string, make: () => Built, light: 'left' | 'right', flip = false): { svg: string; w: number; h: number } {
+function build(key: string, make: () => Built, light: 'left' | 'right', flip = false): SpriteImg {
   let c = cache.get(key);
   if (!c) {
     const b = make();
     const grid = b.model.render(b.mats, { light });
-    c = { svg: colorGridSvg(grid, 1, flip), w: b.model.w, h: b.model.h };
+    c = { svg: colorGridSvg(grid, 1, flip), w: b.model.w, h: b.model.h, png: () => gridPng(key, grid, flip) };
     cache.set(key, c);
   }
   return c;

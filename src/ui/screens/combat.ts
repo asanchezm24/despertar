@@ -22,7 +22,7 @@ import { enemySpriteFor } from '../../data/pixel-enemies';
 import { gridSvg } from '../../data/pixel';
 import { resolveCombat } from '../../core/autoplay';
 import { toast } from '../system-window';
-import { battleStage } from '../battle-stage';
+import { battleStage, targetSelector } from '../battle-stage';
 
 /** «⚡ Resolver»: solo contra enemigos claramente inferiores (sin jefes ni élites). */
 function easyFight(g: Game): boolean {
@@ -54,6 +54,7 @@ function computeFx(c: CombatState): void {
   screenFx = '';
   const lines = c.log.slice(prevLog);
   prevLog = c.log.length;
+  if (lines.length && prevHp.size) announce(lines.filter((l) => !l.startsWith('—')).slice(-4).join(' '));
   if (!lines.length || !prevHp.size) return;
   const add = (uid: string, k: string) => fx.set(uid, `${fx.get(uid) ?? ''} ${k}`.trim());
   const used = lines.map((l) => /^Usas (.+?)\./.exec(l)?.[1]).find(Boolean);
@@ -76,6 +77,19 @@ function computeFx(c: CombatState): void {
   else if (lines.some((l) => l.includes('GUARDIA ROTA') || l.includes('FASE'))) screenFx = ' fx-shake';
 }
 let prevCombat: unknown = null;
+
+/** Región «aria-live» fija (fuera de la pantalla que se redibuja): VoiceOver lee el resultado de la ronda. */
+let liveEl: HTMLElement | null = null;
+function announce(text: string): void {
+  if (!text) return;
+  if (!liveEl) {
+    liveEl = h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
+    document.body.appendChild(liveEl);
+  }
+  const el = liveEl;
+  el.textContent = '';
+  setTimeout(() => { el.textContent = text.replace(/[⚔🛡⚠☄💥🔮👑]/gu, ''); }, 60);
+}
 
 function floatNum(uid: string, hp: number): HTMLElement | null {
   const before = prevHp.get(uid);
@@ -290,10 +304,25 @@ export function combatScreen(app: App, g: Game): HTMLElement {
   if (prevCombat !== c) { prevCombat = c; prevHp = new Map(); prevLog = c.log.length; }
   computeFx(c);
   const side = pixelOn(g);
-  const pick = (uid: string) => { target = uid; sfx.click(); app.render(); };
-  const tgt = c.enemies.find((e) => e.uid === target && e.hp > 0);
+  // Elegir objetivo solo cambia el escenario y la ficha: no se redibuja toda la pantalla
+  // ni se repiten las animaciones del último turno.
+  const stageWrap = (withFx: boolean): HTMLElement => {
+    const tgt = c.enemies.find((e) => e.uid === target && e.hp > 0);
+    const f = withFx ? { fx, fxColor, floatNum } : { fx: new Map<string, string>(), fxColor: new Map<string, string>(), floatNum: () => null };
+    return h('div', { class: 'stage-wrap' }, battleStage(g, c, target, pick, f), targetSelector(c, target, pick), tgt ? targetPanel(g, tgt) : null);
+  };
+  const pick = (uid: string) => {
+    if (uid === target) return;
+    target = uid;
+    sfx.click();
+    if (!side) { app.render(); return; }
+    const old = document.querySelector('.stage-wrap');
+    if (!old) { app.render(); return; }
+    old.replaceWith(stageWrap(false));
+    (document.querySelector(`[data-focus="tgt-${uid}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
+  };
   const enemies = side
-    ? h('div', { class: 'stage-wrap' }, battleStage(g, c, target, pick, { fx, fxColor, floatNum }), tgt ? targetPanel(g, tgt) : null)
+    ? stageWrap(true)
     : h('div', { class: 'enemy-grid' }, ...c.enemies.map((e) => enemyCard(g, e, e.uid === target, () => pick(e.uid))));
   const allies = h('div', { class: `ally-row${side ? ' compact' : ''}` }, ...c.allies.map((a) => allyChip(g, a)));
   const log = combatFeed(c, () => app.render());
@@ -318,7 +347,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
           { class: 'skill-cell' },
           h(
             'button',
-            { class: `skill-btn${s.pool === 'awakening' ? ' awakening' : ''}${s.pool === 'fusion' ? ' fusion' : ''}${resonates(g, id) ? ' resonates' : ''}${color ? ' aff' : ''}${info === id ? ' info-open' : ''}`, style: color ? `--aff:${color}` : undefined, disabled: !u.ok, onclick: () => { haptic('light'); info = null; act({ type: 'skill', id }); } },
+            { 'data-focus': `sk-${id}`, class: `skill-btn${s.pool === 'awakening' ? ' awakening' : ''}${s.pool === 'fusion' ? ' fusion' : ''}${resonates(g, id) ? ' resonates' : ''}${color ? ' aff' : ''}${info === id ? ' info-open' : ''}`, style: color ? `--aff:${color}` : undefined, disabled: !u.ok, onclick: () => { haptic('light'); info = null; act({ type: 'skill', id }); } },
             h('span', { class: 'skill-name' }, s.name, lvl ? h('small', { class: 'skill-lvl' }, ` ${'★'.repeat(lvl)}`) : null),
             h('span', { class: 'skill-meta' }, cd > 0 ? `⏳${cd}` : cost ? `◆${cost}` : 'libre'),
           ),

@@ -1,5 +1,5 @@
 // Fondos de combate en pixel art (160 × 90), generados según el tema del portal.
-import { colorGridSvg, ramp } from './pxgen';
+import { colorGridSvg, gridPng, ramp } from './pxgen';
 
 type Kind = 'cave' | 'forest' | 'crypt' | 'lake' | 'volcano' | 'tundra' | 'sky' | 'city' | 'arena' | 'nest' | 'castle';
 
@@ -37,6 +37,14 @@ function hash(x: number, y: number): number {
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 const cache = new Map<string, string>();
+const grids = new Map<string, string[][]>();
+
+/** Fondo como PNG (lo que usa el combate: se pinta mucho más rápido que el SVG). */
+export function battleBackgroundPng(theme?: string): string {
+  const key = `${theme}|undefined`;
+  if (!grids.has(key)) battleBackground(theme);
+  return gridPng(`bg|${key}`, grids.get(key)!);
+}
 
 export function battleBackground(theme?: string, element?: string): string {
   const key = `${theme}|${element}`;
@@ -117,6 +125,7 @@ export function battleBackground(theme?: string, element?: string): string {
   }
   // Sombra del horizonte
   for (let x = 0; x < W; x++) { g[HZ][x] = floor[0]; if (g[HZ + 1]) g[HZ + 1][x] = floor[1]; }
+  grids.set(key, g);
   const svg = colorGridSvg(g, 1).replace('<svg ', '<svg preserveAspectRatio="xMidYMax slice" ');
   cache.set(key, svg);
   return svg;

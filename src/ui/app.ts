@@ -211,7 +211,10 @@ export class App {
     const animate = key !== this.lastKey;
     this.lastKey = key;
     const scrollY = window.scrollY;
+    // Conserva el foco (teclado, VoiceOver) en el mismo control tras redibujar.
+    const focusKey = (document.activeElement as HTMLElement | null)?.dataset?.focus;
     this.root.replaceChildren(el);
+    if (focusKey) (el.querySelector(`[data-focus="${focusKey}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
     if (animate) {
       el.classList.add('screen-enter');
       window.scrollTo(0, 0);
