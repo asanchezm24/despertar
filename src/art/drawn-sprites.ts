@@ -11,6 +11,10 @@ const M = MANIFEST as Record<string, Entry>;
 /** Píxeles de pantalla por píxel del dibujo (2 píxeles físicos en un iPhone de 3×). */
 export const DENSITY = 2 / 3;
 
+/** Enemigos cuyo id choca con otro sprite o que comparten dibujo. */
+const ENEMY_ART: Record<string, string> = { cazador: 'cazador_rival', heraldo_itarim: 'gran_portal' };
+export const enemyArt = (id: string) => ENEMY_ART[id] ?? id;
+
 export function hasDrawn(id: string): boolean {
   return !!M[id];
 }
@@ -116,7 +120,7 @@ function tint(look: HunterLook, file: string): Promise<string> {
 export function hunterBox(look: HunterLook, weaponBase?: string, scale = 1): HTMLElement | null {
   // Armas sin lámina propia: la más parecida (los cetros y grimorios son de mago).
   const alias: Record<string, string> = { cetro: 'baculo', grimorio: 'baculo', hacha: 'espada' };
-  const w = weaponBase ? alias[weaponBase] ?? weaponBase : '';
+  const w = weaponBase ? alias[weaponBase] ?? weaponBase : 'punos';
   const id = [`cazador_${w}`, 'cazador_espada', 'cazador'].find((k) => M[k])!;
   const e = M[id];
   if (!e) return null;

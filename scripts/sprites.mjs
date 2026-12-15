@@ -37,6 +37,30 @@ function hunterMask(w, h, rgba) {
 }
 
 /** Versión sombra: luminancia → rampa violeta oscura con brillos fríos. */
+/** Recoloreado por tono: { hue: grados, sat: ×, light: × } (variantes del mismo bicho). */
+function hueRecipe(w, h, rgba, o) {
+  const out = Buffer.from(rgba);
+  for (let i = 0; i < w * h * 4; i += 4) {
+    if (!out[i + 3]) continue;
+    let r = out[i] / 255, g = out[i + 1] / 255, b = out[i + 2] / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    let H = 0, L = (mx + mn) / 2, S = 0;
+    if (mx !== mn) {
+      const d = mx - mn;
+      S = L > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      H = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      H *= 60;
+    }
+    H = (H + (o.hue ?? 0) + 360) % 360;
+    S = Math.min(1, Math.max(S, o.minSat ?? 0) * (o.sat ?? 1));
+    L = Math.min(1, L * (o.light ?? 1));
+    const q = L < 0.5 ? L * (1 + S) : L + S - L * S, p = 2 * L - q;
+    const f = (t) => { t = (t + 360) % 360 / 360; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    out[i] = Math.round(f(H + 120) * 255); out[i + 1] = Math.round(f(H) * 255); out[i + 2] = Math.round(f(H - 120) * 255);
+  }
+  return out;
+}
+
 function shadowRecipe(w, h, rgba) {
   const out = Buffer.from(rgba);
   const ramp = [[10, 8, 20], [22, 16, 40], [38, 28, 70], [62, 44, 118], [104, 76, 190], [190, 160, 255]];
@@ -155,7 +179,7 @@ for (const [id, c] of Object.entries(cfg)) {
   if (c.sheet) {
     const src = `art/raw/combate/${c.sheet}`;
     if (!existsSync(src)) { console.warn(`${id}: falta ${src}`); continue; }
-    const r = await pixelize(src, { min: c.min, max: c.max, pitch: c.pitch, colors: c.colors ?? 32 });
+    const r = await pixelize(src, { min: c.min, max: c.max, pitch: c.pitch, holeMin: c.holeMin, colors: c.colors ?? 32 });
     const names = c.rows ?? ['idle', 'attack', 'hit'];
     const sh = cutSheet(r, names, c.gap ?? 3, c.frames ?? [4, 6, 3]);
     const entry = { w: sh.w, h: sh.h, ax: sh.ax, faces: c.faces, scale: c.scale, anims: {} };
@@ -178,7 +202,7 @@ for (const [id, c] of Object.entries(cfg)) {
   if (c.from && built[c.from]?.strips) {
     // Derivado de una lámina: se recolorean todas las tiras.
     const b = built[c.from];
-    const recolor = (w, h, px) => (c.recipe === 'shadow' ? shadowRecipe(w, h, px) : px);
+    const recolor = (w, h, px) => (c.recipe === 'shadow' ? shadowRecipe(w, h, px) : c.recipe ? hueRecipe(w, h, px, c.recipe) : px);
     const entry = { ...b.entry, faces: c.faces ?? b.entry.faces, scale: c.scale ?? b.entry.scale, mask: undefined, anims: {} };
     for (const [name, st] of Object.entries(b.strips)) {
       const sw = b.w * st.n;

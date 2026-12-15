@@ -18,6 +18,8 @@ Si Gemini solo da una imagen suelta, también sirve: entra en el juego sin anima
 - No siempre respeta la orientación pedida. Se mira la lámina y se pone `faces` según hacia dónde mire de verdad: el juego lo voltea.
 - Si dos poses se tocan, el script corta por la columna más vacía. Los trozos sueltos del arma vecina se borran solos.
 
+**Tanda 2 (15/12/2026):** hechos todos los enemigos, jefes, invocaciones y cazadores con lanza, arco y puños. Variantes por recoloreado en `art/combate.json` (`"recipe": {"hue", "sat", "minSat", "light"}` o `"shadow"`). Si un personaje tiene zonas blancas propias (yeti, alma), se pone `"holeMin": 100000` para que no se vuelvan transparentes.
+
 ## Bloque de estilo (siempre)
 
 ```

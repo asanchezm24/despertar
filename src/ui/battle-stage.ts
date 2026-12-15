@@ -6,7 +6,7 @@ import type { CombatState, Combatant } from '../core/types';
 import { battleBackgroundPng } from '../art/backgrounds';
 import { SIDE_SCALE, enemySideSprite, heroParts, heroSprite, lookFor } from '../art/sprites';
 import { SHADOW_SPRITES, gridSvg, DEFAULT_LOOK } from '../data/pixel';
-import { drawnBox, hasDrawn, hunterBox } from '../art/drawn-sprites';
+import { drawnBox, enemyArt, hasDrawn, hunterBox } from '../art/drawn-sprites';
 import { enemySpriteFor } from '../data/pixel-enemies';
 import { THEME_BY_ID } from '../data/themes';
 
@@ -99,7 +99,8 @@ function allySprite(g: Game, c: Combatant): HTMLElement {
 }
 
 function enemySprite(c: Combatant): HTMLElement {
-  if (hasDrawn(c.refId)) return h('div', { class: 'poses' }, drawnBox(c.refId, 'left')!);
+  const art = enemyArt(c.refId);
+  if (hasDrawn(art)) return h('div', { class: 'poses' }, drawnBox(art, 'left')!);
   const side = enemySideSprite(c.refId, 'idle');
   if (side) return poses(side, enemySideSprite(c.refId, 'attack'), PX * (SIDE_SCALE[c.refId] ?? (c.boss ? 1.3 : 1)));
   const s = enemySpriteFor(c.refId, c.art, c.portrait === '📦');
@@ -191,7 +192,7 @@ export function targetSelector(c: CombatState, target: string | null, onPick: (u
 
 /** Sprite para el bestiario (encaja en un cuadro de `box` px). Silueta si no se conoce. */
 export function bestiarySprite(id: string, box: number, known: boolean): HTMLElement {
-  const d = drawnBox(id, 'left');
+  const d = drawnBox(enemyArt(id), 'left');
   if (d) {
     // Encaja el sprite ilustrado en el cuadro conservando la proporción.
     const w = parseFloat(d.style.width), hh = parseFloat(d.style.height);

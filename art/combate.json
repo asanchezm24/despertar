@@ -44,22 +44,12 @@
     "faces": "right",
     "scale": 1.25
   },
-  "sombra_caballero_rojo": {
-    "from": "jefe_caballero",
-    "recipe": "shadow",
-    "scale": 1.1
-  },
   "jefe_hormiga": {
     "sheet": "jefe_hormiga.jpeg",
     "pitch": 3.4,
     "gap": 2,
     "faces": "left",
     "scale": 1.25
-  },
-  "sombra_hormiga": {
-    "from": "jefe_hormiga",
-    "recipe": "shadow",
-    "scale": 1.0
   },
   "gran_portal": {
     "sheet": "gran_portal.jpeg",
@@ -83,5 +73,488 @@
     "faces": "right",
     "masks": "hunter",
     "scale": 1.0
+  },
+  "arana": {
+    "sheet": "arana.png",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 0.85
+  },
+  "slime": {
+    "sheet": "slime.png",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 0.7
+  },
+  "rata_gigante": {
+    "sheet": "rata_gigante.png",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 0.75
+  },
+  "esqueleto": {
+    "sheet": "esqueleto.png",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "orco": {
+    "sheet": "orco.png",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.1
+  },
+  "chaman_orco": {
+    "sheet": "chaman_orco.png",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.05
+  },
+  "salamandra": {
+    "sheet": "salamandra.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "grifo": {
+    "sheet": "grifo.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "wyvern": {
+    "sheet": "wyvern.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.15
+  },
+  "ave_trueno": {
+    "sheet": "ave_trueno.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "naga": {
+    "sheet": "naga.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "mago_oscuro": {
+    "sheet": "mago_oscuro.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "caballero_maldito": {
+    "sheet": "caballero_maldito.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "demonio": {
+    "sheet": "demonio.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "elfo_oscuro": {
+    "sheet": "elfo_oscuro.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "espectro_cripta": {
+    "sheet": "espectro_cripta.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "soldado_luz": {
+    "sheet": "soldado_luz.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "espectro_demoniaco": {
+    "sheet": "espectro_demoniaco.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "grotesco": {
+    "sheet": "grotesco.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.15
+  },
+  "ninfa_agua": {
+    "sheet": "ninfa_agua.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "engendro_estelar": {
+    "sheet": "engendro_estelar.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "maton": {
+    "sheet": "maton.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "asaltante": {
+    "sheet": "asaltante.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "sectario": {
+    "sheet": "sectario.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "cazador_rival": {
+    "sheet": "cazador_rival.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "luchador": {
+    "sheet": "luchador.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "guardias": {
+    "sheet": "guardias.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.0
+  },
+  "golem_piedra": {
+    "sheet": "golem_piedra.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.15
+  },
+  "yeti": {
+    "sheet": "yeti.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.15,
+    "holeMin": 100000
+  },
+  "gigante_hielo": {
+    "sheet": "gigante_hielo.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.15
+  },
+  "jefe_goblin": {
+    "sheet": "jefe_goblin.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_orco": {
+    "sheet": "jefe_orco.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.25
+  },
+  "jefe_naga": {
+    "sheet": "jefe_naga.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_demonio": {
+    "sheet": "jefe_demonio.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.25
+  },
+  "jefe_hielo": {
+    "sheet": "jefe_hielo.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_dragon": {
+    "sheet": "jefe_dragon.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_chaman": {
+    "sheet": "jefe_chaman.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_salamandra": {
+    "sheet": "jefe_salamandra.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.25
+  },
+  "jefe_trueno": {
+    "sheet": "jefe_trueno.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_estatua": {
+    "sheet": "jefe_estatua.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_heraldo": {
+    "sheet": "jefe_heraldo.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_espectral": {
+    "sheet": "jefe_espectral.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "jefe_reina_plaga": {
+    "sheet": "jefe_reina_plaga.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.25
+  },
+  "lobo": {
+    "sheet": "lobo.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 0.8
+  },
+  "golem": {
+    "sheet": "golem.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.15
+  },
+  "espiritu": {
+    "sheet": "espiritu.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 0.8
+  },
+  "enjambre": {
+    "sheet": "enjambre.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 0.8
+  },
+  "elemental": {
+    "sheet": "elemental.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "espectro": {
+    "sheet": "espectro.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "alma": {
+    "sheet": "alma.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 0.8,
+    "holeMin": 100000
+  },
+  "demonio_legion": {
+    "sheet": "demonio_legion.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "cazador_lanza": {
+    "sheet": "cazador_lanza.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0,
+    "masks": "hunter"
+  },
+  "cazador_arco": {
+    "sheet": "cazador_arco.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0,
+    "masks": "hunter"
+  },
+  "cazador_punos": {
+    "sheet": "cazador_punos.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0,
+    "masks": "hunter"
+  },
+  "hormiga": {
+    "sheet": "hormiga.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 0.8
+  },
+  "insecto_plaga": {
+    "sheet": "insecto_plaga.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 0.8
+  },
+  "sombra_caballero_rojo": {
+    "from": "jefe_caballero",
+    "recipe": "shadow",
+    "scale": 1.1
+  },
+  "sombra_hormiga": {
+    "from": "jefe_hormiga",
+    "recipe": "shadow",
+    "scale": 1.0
+  },
+  "lobo_infernal": {
+    "from": "lobo_colmillo",
+    "recipe": {
+      "hue": -215,
+      "minSat": 0.45,
+      "sat": 1.3,
+      "light": 0.95
+    },
+    "scale": 0.95
+  },
+  "bestia_colmillo": {
+    "from": "lobo_colmillo",
+    "recipe": {
+      "hue": 30,
+      "minSat": 0.35,
+      "light": 0.9
+    },
+    "scale": 1.05
+  },
+  "jefe_lobo": {
+    "from": "lobo_colmillo",
+    "recipe": {
+      "hue": 0,
+      "sat": 0.6,
+      "light": 0.7
+    },
+    "scale": 1.3
+  },
+  "hormiga_alada": {
+    "from": "hormiga",
+    "recipe": {
+      "hue": 200,
+      "minSat": 0.3
+    },
+    "scale": 0.8
+  },
+  "sombra_esqueleto": {
+    "from": "esqueleto",
+    "recipe": "shadow",
+    "scale": 1.0
+  },
+  "sombra_orco": {
+    "from": "orco",
+    "recipe": "shadow",
+    "scale": 1.1
+  },
+  "sombra_tusk": {
+    "from": "jefe_chaman",
+    "recipe": "shadow",
+    "scale": 1.15
+  },
+  "sombra_caballero": {
+    "from": "caballero_maldito",
+    "recipe": "shadow",
+    "scale": 1.0
+  },
+  "sombra_lobo": {
+    "from": "lobo_colmillo",
+    "recipe": "shadow",
+    "scale": 0.95
+  },
+  "sombra_kaisel": {
+    "from": "wyvern",
+    "recipe": "shadow",
+    "scale": 1.1
+  },
+  "sombra_jima": {
+    "from": "jefe_naga",
+    "recipe": "shadow",
+    "scale": 1.15
+  },
+  "sombra_insecto": {
+    "from": "insecto_plaga",
+    "recipe": "shadow",
+    "scale": 0.8
   }
 }
