@@ -5,7 +5,8 @@ import type { Game } from '../core/game';
 import type { CombatState, Combatant } from '../core/types';
 import { battleBackgroundPng } from '../art/backgrounds';
 import { SIDE_SCALE, enemySideSprite, heroParts, heroSprite, lookFor } from '../art/sprites';
-import { SHADOW_SPRITES, gridSvg } from '../data/pixel';
+import { SHADOW_SPRITES, gridSvg, DEFAULT_LOOK } from '../data/pixel';
+import { drawnBox, hasDrawn, hunterBox } from '../art/drawn-sprites';
 import { enemySpriteFor } from '../data/pixel-enemies';
 import { THEME_BY_ID } from '../data/themes';
 
@@ -81,6 +82,10 @@ function poses(idle: Img, atk: Img | null, scale: number): HTMLElement {
 }
 
 function allySprite(g: Game, c: Combatant): HTMLElement {
+  if ((c.role === 'player' || c.role === 'companion') && hasDrawn('cazador')) {
+    return h('div', { class: 'poses' }, hunterBox(c.role === 'player' ? g.p.look ?? DEFAULT_LOOK : lookFor(c.name), c.role === 'player' ? g.p.equipment.arma?.baseId : undefined)!);
+  }
+  if (hasDrawn(c.refId)) return h('div', { class: 'poses' }, drawnBox(c.refId, 'right')!);
   if (c.role === 'player' || c.role === 'companion') {
     const parts = c.role === 'player' ? heroParts(g.p.look, g.p.equipment.arma?.baseId) : heroParts(lookFor(c.name));
     return poses(heroSprite(parts, 'idle'), heroSprite(parts, 'attack'), PX);
@@ -94,6 +99,7 @@ function allySprite(g: Game, c: Combatant): HTMLElement {
 }
 
 function enemySprite(c: Combatant): HTMLElement {
+  if (hasDrawn(c.refId)) return h('div', { class: 'poses' }, drawnBox(c.refId, 'left')!);
   const side = enemySideSprite(c.refId, 'idle');
   if (side) return poses(side, enemySideSprite(c.refId, 'attack'), PX * (SIDE_SCALE[c.refId] ?? (c.boss ? 1.3 : 1)));
   const s = enemySpriteFor(c.refId, c.art, c.portrait === '📦');
@@ -185,6 +191,16 @@ export function targetSelector(c: CombatState, target: string | null, onPick: (u
 
 /** Sprite para el bestiario (encaja en un cuadro de `box` px). Silueta si no se conoce. */
 export function bestiarySprite(id: string, box: number, known: boolean): HTMLElement {
+  const d = drawnBox(id, 'left');
+  if (d) {
+    // Encaja el sprite ilustrado en el cuadro conservando la proporción.
+    const w = parseFloat(d.style.width), hh = parseFloat(d.style.height);
+    const k = Math.min(box / w, box / hh);
+    d.style.width = `${Math.round(w * k)}px`;
+    d.style.height = `${Math.round(hh * k)}px`;
+    d.querySelector('img')?.setAttribute('style', 'width:100%;height:100%;image-rendering:pixelated');
+    return h('div', { class: `best-sprite${known ? '' : ' unknown'}`, style: `height:${box}px` }, d);
+  }
   const side = enemySideSprite(id, 'idle');
   const s = side ?? (() => {
     const f = enemySpriteFor(id);

@@ -1157,7 +1157,7 @@ button, a, input, select { touch-action: manipulation; }
 .best-cell.locked small { opacity: .5; }
 .best-sprite { display: flex; align-items: flex-end; justify-content: center; width: 100%; }
 .best-svg svg { width: 100%; height: 100%; display: block; }
-.best-sprite.unknown svg { filter: brightness(0) opacity(.55); }
+.best-sprite.unknown svg, .best-sprite.unknown .drawn { filter: brightness(0) opacity(.55); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .target-select { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .target-select::-webkit-scrollbar { display: none; }
@@ -1176,3 +1176,22 @@ button, a, input, select { touch-action: manipulation; }
 .stage-bg img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center bottom; image-rendering: pixelated; }
 .unit .pose img { width: 100%; height: 100%; display: block; image-rendering: pixelated; -webkit-user-drag: none; pointer-events: none; }
 .battle-stage.crowded .unit-name { display: none; }
+/* Sprites ilustrados: láminas de animación (guardia en bucle; ataque y golpe al dispararse) */
+.pose.drawn { position: relative; }
+.pose.drawn .sp { position: absolute; inset: 0; background-repeat: no-repeat; background-position: 0 0; image-rendering: pixelated; }
+.pose.drawn .sp-attack, .pose.drawn .sp-hit { opacity: 0; }
+.pose.drawn .sp-idle { animation: sp-run calc(var(--n) * 160ms) steps(var(--n), jump-none) infinite; }
+.unit:not(.fx-hit) .poses:has(.drawn.animated) { animation: none; }
+@keyframes sp-run { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes sp-on { 0%, 100% { opacity: 1; } }
+@keyframes sp-off { 0%, 100% { opacity: 0; } }
+.unit.fx-lunge .drawn .sp-attack, .unit.fx-attack .drawn .sp-attack { animation: sp-run .62s steps(var(--n), jump-none), sp-on .62s steps(1); }
+.unit.fx-lunge .drawn:has(.sp-attack) .sp-idle, .unit.fx-attack .drawn:has(.sp-attack) .sp-idle { animation: sp-off .62s steps(1); }
+.unit.fx-attack .drawn .sp-attack, .unit.fx-attack .drawn .sp-idle { animation-delay: .7s; }
+.unit.fx-hit .drawn .sp-hit { animation: sp-run .34s steps(var(--n), jump-none), sp-on .34s steps(1); animation-delay: .24s; }
+.unit.fx-hit .drawn:has(.sp-hit) .sp-idle { animation: sp-off .34s steps(1); animation-delay: .24s; }
+.unit.ally.fx-hit .drawn .sp-hit, .unit.ally.fx-hit .drawn:has(.sp-hit) .sp-idle { animation-delay: .94s; }
+@media (prefers-reduced-motion: reduce) {
+  .pose.drawn .sp { animation: none !important; }
+  .pose.drawn .sp-attack, .pose.drawn .sp-hit { display: none; }
+}

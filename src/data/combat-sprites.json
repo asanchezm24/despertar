@@ -1,0 +1,23 @@
+{
+  "cazador": {
+    "w": 46,
+    "h": 116,
+    "ax": 21,
+    "faces": "right",
+    "mask": true
+  },
+  "jefe_caballero": {
+    "w": 206,
+    "h": 176,
+    "ax": 111,
+    "faces": "left",
+    "scale": 0.8
+  },
+  "sombra_caballero_rojo": {
+    "w": 206,
+    "h": 176,
+    "ax": 111,
+    "faces": "left",
+    "scale": 0.7
+  }
+}

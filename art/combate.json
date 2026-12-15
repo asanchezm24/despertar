@@ -1,0 +1,23 @@
+{
+  "_doc": "Sprites de combate: fuente en art/raw/combate (no se versiona), salida en public/assets/sprites/combate. min/max = tamaño del píxel de la imagen de origen. faces = hacia dónde mira el dibujo original. npm run sprites",
+  "cazador": {
+    "src": "cazador.png",
+    "min": 7,
+    "max": 12,
+    "faces": "right",
+    "masks": "hunter"
+  },
+  "jefe_caballero": {
+    "src": "jefe_caballero.webp",
+    "min": 5.6,
+    "max": 8,
+    "faces": "left",
+    "scale": 0.8
+  },
+  "sombra_caballero_rojo": {
+    "from": "jefe_caballero",
+    "recipe": "shadow",
+    "faces": "left",
+    "scale": 0.7
+  }
+}

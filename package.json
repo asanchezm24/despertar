@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "icons": "node scripts/generate-icons.mjs",
     "test": "vitest run",
-    "balance": "vitest run --config vitest.balance.config.ts"
+    "balance": "vitest run --config vitest.balance.config.ts",
+    "sprites": "node scripts/sprites.mjs"
   },
   "devDependencies": {
     "sharp": "^0.35.6",
