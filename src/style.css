@@ -1091,3 +1091,70 @@ button, a, input, select { touch-action: manipulation; }
 .px-enemy.boss svg { filter: drop-shadow(0 0 6px rgba(255,90,90,.45)) drop-shadow(0 3px 0 rgba(0,0,0,.5)); }
 .px-enemy.idle svg { animation: px-idle 1.4s steps(2, jump-none) infinite; }
 .enemy-card.dead .px-enemy svg { animation: none; }
+
+/* ===== v7: combate lateral ===== */
+.stage-wrap { display: flex; flex-direction: column; gap: 6px; }
+.battle-stage { position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: 46vh; min-height: 210px; border-radius: 10px; overflow: hidden; container-type: inline-size; border: 1px solid rgba(120, 160, 255, 0.25); background: #0b1020; }
+.stage-bg { position: absolute; inset: 0; }
+.stage-bg svg { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.unit { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: default; }
+.unit.enemy { cursor: pointer; }
+.unit .poses { position: relative; }
+.unit .pose svg { width: 100%; height: 100%; display: block; }
+.unit .pose-atk { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); opacity: 0; }
+.unit .poses { animation: px-idle 1.6s steps(2) infinite; }
+.unit-shadow { position: absolute; bottom: -3px; left: 50%; width: 70%; height: 8px; transform: translateX(-50%); background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), transparent 70%); }
+.unit-hp { width: 46px; height: 4px; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(0, 0, 0, 0.8); margin-top: 2px; }
+.unit-hp i { display: block; height: 100%; background: linear-gradient(#7dff9a, #2fbf5a); }
+.unit.enemy .unit-hp i { background: linear-gradient(#ff7a7a, #d02a3a); }
+.unit-plate { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; pointer-events: none; margin-bottom: 2px; }
+.unit-name { font-size: 10px; line-height: 1.1; white-space: nowrap; color: #fff; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.unit-intent { position: absolute; right: -14px; top: -2px; font-size: 11px; color: #ffcf4a; text-shadow: 0 0 4px #000; }
+.unit-intent.charge { color: #ff5a5a; animation: v4pulse .6s alternate infinite; }
+.unit.ally .unit-hp { position: absolute; top: 100%; }
+.unit-target { position: absolute; bottom: calc(100% + 26px); left: 50%; transform: translateX(-50%); color: #ffe14a; font-size: 13px; text-shadow: 0 0 4px #000; animation: target-bob .7s ease-in-out infinite alternate; }
+@keyframes target-bob { to { transform: translate(-50%, -3px); } }
+.unit.selected .poses { filter: drop-shadow(0 0 2px #ffe14a) drop-shadow(0 0 1px #ffe14a); }
+.unit.boss .poses { filter: drop-shadow(0 0 4px rgba(255, 60, 60, 0.7)); }
+.unit.dead { animation: fx-die .6s ease-in forwards; pointer-events: none; }
+.unit.dead:not(.fx-die) { opacity: 0; animation: none; }
+.unit-emoji { font-size: 36px; }
+.unit .float-num { top: -8px; }
+.unit .fx-spark { top: 45%; }
+/* Acercarse, golpear y volver */
+.unit.fx-lunge { animation: unit-dash .62s cubic-bezier(.3, .7, .4, 1); z-index: 200 !important; }
+.unit.enemy.fx-attack { animation: unit-dash .62s cubic-bezier(.3, .7, .4, 1) .7s backwards; z-index: 200 !important; }
+.unit.enemy.fx-attack .pose-idle { animation-delay: .7s; }
+.unit.enemy.fx-attack .pose-atk { animation-delay: .7s; }
+@keyframes unit-dash {
+  0% { transform: translate(-50%, -100%); }
+  38%, 58% { transform: translate(calc(-50% + var(--dx) * 1cqw), calc(-100% + var(--dy) * 0.6cqw)); }
+  100% { transform: translate(-50%, -100%); }
+}
+.unit.fx-lunge .pose-idle, .unit.fx-attack .pose-idle { animation: pose-hide .62s steps(1); }
+.unit.fx-lunge .pose-atk, .unit.fx-attack .pose-atk { animation: pose-show .62s steps(1); }
+.unit.fx-lunge .poses:not(:has(.pose-atk)), .unit.fx-attack .poses:not(:has(.pose-atk)) { animation: px-lunge .62s ease-out; }
+@keyframes pose-hide { 0% { opacity: 1; } 30% { opacity: 0; } 62% { opacity: 1; } }
+@keyframes pose-show { 0% { opacity: 0; } 30% { opacity: 1; } 62% { opacity: 0; } }
+.unit.fx-hit .poses { animation: px-flash .3s steps(2) 2, fx-shake-x .34s linear; animation-delay: .24s; }
+.unit.ally.fx-hit .poses { animation-delay: .94s; }
+.unit.ally.fx-hit .poses { animation-fill-mode: backwards; }
+.target-panel { background: rgba(10, 16, 34, 0.85); border: 1px solid rgba(255, 90, 110, 0.35); border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; }
+.target-panel.boss { border-color: rgba(255, 60, 60, 0.7); }
+.tp-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.tp-head .enemy-name { font-size: 15px; }
+.tp-tags { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; align-items: center; }
+.target-panel .intent { font-size: 13px; }
+.ally-row.compact { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px; }
+.ally-row.compact .ally-chip { padding: 4px 8px; min-height: 0; }
+.ally-row.compact .ally-chip > .px-sprite, .ally-row.compact .ally-chip > .char-portrait, .ally-row.compact .ally-chip > .ally-icon, .ally-row.compact .ally-chip > .portrait { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .unit.fx-lunge, .unit.fx-attack, .unit .poses, .unit.fx-hit .poses, .unit-target, .unit.dead { animation: none !important; }
+}
+.best-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.best-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(120, 160, 255, 0.15); text-align: center; }
+.best-cell small { font-size: 11px; line-height: 1.15; }
+.best-cell.locked small { opacity: .5; }
+.best-sprite { display: flex; align-items: flex-end; justify-content: center; width: 100%; }
+.best-svg svg { width: 100%; height: 100%; display: block; }
+.best-sprite.unknown svg { filter: brightness(0) opacity(.55); }

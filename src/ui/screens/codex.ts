@@ -11,6 +11,7 @@ import { BEATS, ELEMENTS } from '../../data/elements';
 import type { App } from '../app';
 import { toast } from '../system-window';
 import { exportCode } from '../../core/save';
+import { bestiarySprite } from '../battle-stage';
 
 function close(app: App): void {
   if (app.overlay) app.close();
@@ -37,7 +38,7 @@ export function codexScreen(app: App): HTMLElement {
   }));
   const enemies = [...ENEMIES, ...BOSSES].map((e) => {
     const known = c.enemies.includes(e.id);
-    return h('span', { class: `chip${known ? '' : ' locked'}` }, known ? `${e.icon} ${e.name}` : '???');
+    return h('div', { class: `best-cell${known ? '' : ' locked'}`, title: known ? e.name : 'Sin descubrir' }, bestiarySprite(e.id, 64, known), h('small', {}, known ? e.name : '???'));
   });
   const recipes = FUSIONS.map((f) => {
     const known = app.meta.recipes.includes(f.id);
@@ -59,7 +60,7 @@ export function codexScreen(app: App): HTMLElement {
     panel(`Sinergias (${c.synergies.length}/${SYNERGIES.length})`, ...syn),
     panel('Clases', ...classes),
     panel(`Personajes (${c.characters.length}/${Object.keys(CHARACTERS).length})`, chars),
-    panel(`Bestiario (${c.enemies.length})`, h('div', { class: 'chip-row' }, ...enemies)),
+    panel(`Bestiario (${c.enemies.length}/${ENEMIES.length + BOSSES.length})`, h('div', { class: 'best-grid' }, ...enemies)),
   );
 }
 

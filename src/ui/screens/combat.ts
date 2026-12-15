@@ -21,6 +21,7 @@ import { hasShadowSprite, hunterSprite, shadowSprite } from '../pixel-art';
 import { enemySpriteFor } from '../../data/pixel-enemies';
 import { gridSvg } from '../../data/pixel';
 import { botCombatTurn } from '../../core/autoplay';
+import { battleStage } from '../battle-stage';
 
 /** «⚡ Resolver»: solo contra enemigos claramente inferiores (sin jefes ni élites). */
 function easyFight(g: Game): boolean {
@@ -207,6 +208,25 @@ function enemyCard(g: Game, c: Combatant, selected: boolean, onPick: () => void)
   );
 }
 
+/** Ficha del enemigo elegido (bajo el escenario lateral): todo lo que antes iba en su tarjeta. */
+function targetPanel(g: Game, c: Combatant): HTMLElement {
+  const combat = g.run.combat!;
+  const el = c.element ? AFFINITIES[c.element] : null;
+  const known = g.meta.weak[c.refId] ?? [];
+  const weakShown = c.element ? weaknessesOf(c.element).filter((w) => known.includes(w)) : [];
+  return h('div', { class: `target-panel${c.boss ? ' boss' : ''}` },
+    h('div', { class: 'tp-head' },
+      h('span', { class: 'enemy-name' }, el ? h('span', { class: 'el-badge', style: `--aff:${el.color}`, title: el.name }, el.icon) : null, c.name, h('small', {}, ` Nv.${c.level}`)),
+      c.guardMax ? h('span', { class: `guard${c.broken ? ' broken' : ''}`, title: 'Guardia: golpea su debilidad o con críticos para romperla' }, c.broken ? '💥 ROTO' : '🛡'.repeat(c.guard ?? 0) + '·'.repeat(Math.max(0, c.guardMax - (c.guard ?? 0)))) : null),
+    bar(c.hp, c.maxHp, 'hp'),
+    h('div', { class: 'tp-tags' },
+      ...(c.affixes ?? []).map((a) => h('span', { title: AFFIXES[a].desc }, `${AFFIXES[a].icon} ${AFFIXES[a].name}`)),
+      weakShown.length ? h('span', { class: 'weak-line' }, `Débil: ${weakShown.map((w) => AFFINITIES[w].icon).join(' ')}`) : null,
+      actsFirst(combat, c) && !c.broken ? h('span', { class: 'fast' }, '⚡ Actúa antes') : null,
+      statusIcons(c.statuses)),
+    c.intent ? h('div', { class: `intent${c.charge ? ' charge' : ''}` }, c.charge ? c.intent.text : `⚠ ${c.intent.text}`) : null);
+}
+
 function allyChip(g: Game, c: Combatant): HTMLElement {
   const anim = fx.get(c.uid) ?? '';
   const face = c.role === 'player'
@@ -266,10 +286,15 @@ export function combatScreen(app: App, g: Game): HTMLElement {
     );
   }
 
-  const enemies = h('div', { class: 'enemy-grid' }, ...c.enemies.map((e) => enemyCard(g, e, e.uid === target, () => { target = e.uid; sfx.click(); app.render(); })));
-  const allies = h('div', { class: 'ally-row' }, ...c.allies.map((a) => allyChip(g, a)));
   if (prevCombat !== c) { prevCombat = c; prevHp = new Map(); prevLog = c.log.length; }
   computeFx(c);
+  const side = pixelOn(g);
+  const pick = (uid: string) => { target = uid; sfx.click(); app.render(); };
+  const tgt = c.enemies.find((e) => e.uid === target && e.hp > 0);
+  const enemies = side
+    ? h('div', { class: 'stage-wrap' }, battleStage(g, c, target, pick, { fx, fxColor, floatNum }), tgt ? targetPanel(g, tgt) : null)
+    : h('div', { class: 'enemy-grid' }, ...c.enemies.map((e) => enemyCard(g, e, e.uid === target, () => pick(e.uid))));
+  const allies = h('div', { class: `ally-row${side ? ' compact' : ''}` }, ...c.allies.map((a) => allyChip(g, a)));
   const log = combatFeed(c, () => app.render());
   const mp = h('div', { class: 'mp-line' }, bar(g.p.mp, g.d.maxMp, 'mp', `◆ Maná ${g.p.mp}/${g.d.maxMp}`));
 
@@ -323,7 +348,7 @@ export function combatScreen(app: App, g: Game): HTMLElement {
     { class: `screen screen-top combat-screen${screenFx}` },
     h('div', { class: 'combat-head' }, ctxLabel),
     enemies,
-    alive.length > 1 ? h('p', { class: 'note target-hint' }, 'Toca un enemigo para elegir a quién atacas.') : null,
+    alive.length > 1 && !side ? h('p', { class: 'note target-hint' }, 'Toca un enemigo para elegir a quién atacas.') : null,
     allies,
     log,
     h('div', { class: 'combat-controls' },
