@@ -10,7 +10,8 @@
     "icons": "node scripts/generate-icons.mjs",
     "test": "vitest run",
     "balance": "vitest run --config vitest.balance.config.ts",
-    "sprites": "node scripts/sprites.mjs"
+    "sprites": "node scripts/sprites.mjs",
+    "story-art": "node scripts/story-art.mjs"
   },
   "devDependencies": {
     "happy-dom": "^21.0.4",

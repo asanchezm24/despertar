@@ -1,0 +1,13 @@
+{
+  "retratos": {
+    "adri": {}, "pol": {}, "marc": {}, "nuria": {}, "clara": {}, "laurent": {}, "elena": {}, "jaume": {}, "sonia": {}, "david": {},
+    "franceses": { "ids": ["flaco", "armario"] },
+    "familia": { "ids": ["silvia", "francisco", "carla"] }
+  },
+  "fondos": {
+    "f1": { "ids": ["h_calle", "h_cueva", "h_roja", "h_agua"] },
+    "f2": { "ids": ["h_forja", "h_bar", "h_casa", "h_cuarto"] },
+    "f3": { "ids": ["h_taller", "h_callejon", "h_delegacion", "h_metro"] },
+    "f4": { "ids": ["h_garaje", "h_poligono", "h_sal", "h_playa"] }
+  }
+}

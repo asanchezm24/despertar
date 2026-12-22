@@ -1,12 +1,15 @@
 // Formato de los capítulos: un fichero por capítulo con sus escenas en orden.
 import type { EnemySpec } from '../core/combat';
-import type { StatusId, StoryState, Stats } from '../core/types';
+import type { Rarity, StatusId, StoryState, Stats } from '../core/types';
 import type { CastId } from './cast';
 
 /** Quién habla: un personaje, «sis» (la consola que solo ve Adri) o nadie (narración). */
 export interface Line {
   who?: CastId | 'sis';
+  /** Admite {yo} (nombre del protagonista), {formal} (Adri → Adrián) y {sync} (sincronización actual). */
   text: string;
+  /** Expresión del retrato: 0 normal, 1 sonrisa o burla, 2 tensión o enfado. */
+  m?: 0 | 1 | 2;
   if?: (s: StoryState) => boolean;
 }
 
@@ -25,6 +28,10 @@ export interface Fx {
   items?: [id: string, qty: number][];
   /** Pierde el arma equipada. */
   breakWeapon?: boolean;
+  /** Recibe y se equipa un objeto con nombre propio. */
+  equip?: { base: string; name: string; level: number; rarity: Rarity; desc?: string };
+  /** Puntos de atributo extra. */
+  points?: number;
 }
 
 export interface Choice {
@@ -55,7 +62,7 @@ export type StoryNode =
     next: Next;
   })
   | (Base & { t: 'stats'; text: string; next: Next })
-  | (Base & { t: 'rest'; text: string; topics: { label: string; hint: string; to: string }[]; next: Next; nextLabel: string })
+  | (Base & { t: 'rest'; text: string; party?: CastId[]; topics: { label: string; hint: string; to: string }[]; next: Next; nextLabel: string })
   | (Base & { t: 'end'; text: string[] });
 
 export interface Chapter {
@@ -64,5 +71,9 @@ export interface Chapter {
   title: string;
   desc: string;
   start: string;
+  /** Capítulo que hay que haber terminado (se parte de cómo acabó). */
+  after?: string;
   nodes: Record<string, StoryNode>;
+  /** Resumen de las decisiones en la pantalla final. */
+  recap?: (s: StoryState) => string[];
 }

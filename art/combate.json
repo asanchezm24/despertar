@@ -567,5 +567,19 @@
     "from": "insecto_plaga",
     "recipe": "shadow",
     "scale": 0.8
+  },
+  "h_pol": {
+    "sheet": "h_pol.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "h_soberano": {
+    "sheet": "h_soberano.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.5
   }
 }
