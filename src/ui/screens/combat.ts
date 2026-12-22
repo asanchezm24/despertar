@@ -77,6 +77,8 @@ function computeFx(c: CombatState): void {
   else if (lines.some((l) => l.includes('GUARDIA ROTA') || l.includes('FASE'))) screenFx = ' fx-shake';
 }
 let prevCombat: unknown = null;
+/** Combate cuyo sonido de resultado ya ha sonado. */
+let resultHeard: unknown = null;
 
 /** Región «aria-live» fija (fuera de la pantalla que se redibuja): VoiceOver lee el resultado de la ronda. */
 let liveEl: HTMLElement | null = null;
@@ -286,8 +288,12 @@ export function combatScreen(app: App, g: Game): HTMLElement {
   // Resultado
   if (c.finished) {
     const win = c.finished === 'win';
-    if (win) sfx.victory();
-    else if (c.finished === 'lose') sfx.defeat();
+    // Solo una vez por combate: cambiar entre Resumido y Detallado redibuja la pantalla.
+    if (resultHeard !== c) {
+      resultHeard = c;
+      if (win) sfx.victory();
+      else if (c.finished === 'lose') sfx.defeat();
+    }
     return h(
       'main',
       { class: `screen combat-screen result-${c.finished}` },

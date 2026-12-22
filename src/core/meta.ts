@@ -52,6 +52,11 @@ export function normalizeMeta(m: Meta | null): Meta {
 }
 
 
+/** Runs jugadas hasta el final (las abandonadas no cuentan para desbloquear nada). */
+export function playedRuns(m: Meta): number {
+  return m.runsFinished - (m.abandons ?? 0);
+}
+
 /** Runs terminadas necesarias para desbloquear la Torre. */
 export const TOWER_UNLOCK_RUNS = 10;
 

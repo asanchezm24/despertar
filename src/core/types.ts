@@ -439,6 +439,8 @@ export interface Hunt {
   rivalAff: AffinityId;
   /** Día del último encuentro. */
   last: number;
+  /** Último paso («fase-victorias») que se adelantó para llegar a tiempo al rival. */
+  forced?: string;
 }
 
 export interface Nemesis {
@@ -482,6 +484,8 @@ export interface RunSummary {
 
 export interface Meta {
   runsFinished: number;
+  /** De las terminadas, cuántas se abandonaron (no cuentan para la Torre). */
+  abandons?: number;
   wins: number;
   winsByAffinity: Partial<Record<AffinityId, number>>;
   winStreak: number;

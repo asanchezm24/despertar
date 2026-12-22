@@ -85,7 +85,8 @@ function allySprite(g: Game, c: Combatant): HTMLElement {
   if ((c.role === 'player' || c.role === 'companion') && hasDrawn('cazador')) {
     return h('div', { class: 'poses' }, hunterBox(c.role === 'player' ? g.p.look ?? DEFAULT_LOOK : lookFor(c.name), c.role === 'player' ? g.p.equipment.arma?.baseId : undefined)!);
   }
-  if (hasDrawn(c.refId)) return h('div', { class: 'poses' }, drawnBox(c.refId, 'right')!);
+  const art = enemyArt(c.refId);
+  if (hasDrawn(art)) return h('div', { class: 'poses' }, drawnBox(art, 'right')!);
   if (c.role === 'player' || c.role === 'companion') {
     const parts = c.role === 'player' ? heroParts(g.p.look, g.p.equipment.arma?.baseId) : heroParts(lookFor(c.name));
     return poses(heroSprite(parts, 'idle'), heroSprite(parts, 'attack'), PX);

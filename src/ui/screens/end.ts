@@ -4,7 +4,7 @@ import { panel, btn } from '../components';
 import { CLASSES } from '../../data/classes';
 import { AFFINITIES, awakeningFor } from '../../data/affinities';
 import { SYNERGY_BY_ID } from '../../data/synergies';
-import { LEGACY_TABLE, TOWER_UNLOCK_RUNS } from '../../core/meta';
+import { LEGACY_TABLE, TOWER_UNLOCK_RUNS, playedRuns } from '../../core/meta';
 import type { Game } from '../../core/game';
 import type { App } from '../app';
 import { ACH_BY_ID } from '../../data/achievements';
@@ -63,7 +63,7 @@ export function endScreen(app: App, g: Game): HTMLElement {
       h('ul', { class: 'summary' },
         h('li', {}, `Runs terminadas: ${m.runsFinished} · victorias: ${m.wins} · racha: ${m.winStreak}`),
         h('li', {}, `Sinergias en el Códice: ${m.codex.synergies.length}`),
-        h('li', {}, m.towerUnlocked ? `Torre desbloqueada · récord piso ${m.towerRecord}` : `Torre: ${m.runsFinished}/${TOWER_UNLOCK_RUNS} runs para desbloquearla`),
+        h('li', {}, m.towerUnlocked ? `Torre desbloqueada · récord piso ${m.towerRecord}` : `Torre: ${playedRuns(m)}/${TOWER_UNLOCK_RUNS} runs para desbloquearla`),
         legacyNow.length ? h('li', {}, `Legado para la siguiente run: ${legacyNow.join(' · ')}`) : null,
       ),
     ),

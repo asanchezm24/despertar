@@ -11,8 +11,8 @@ const M = MANIFEST as Record<string, Entry>;
 /** Píxeles de pantalla por píxel del dibujo (2 píxeles físicos en un iPhone de 3×). */
 export const DENSITY = 2 / 3;
 
-/** Enemigos cuyo id choca con otro sprite o que comparten dibujo. */
-const ENEMY_ART: Record<string, string> = { cazador: 'cazador_rival', heraldo_itarim: 'gran_portal' };
+/** Enemigos e invocaciones cuyo id choca con otro sprite o que comparten dibujo. */
+const ENEMY_ART: Record<string, string> = { cazador: 'cazador_rival', heraldo_itarim: 'gran_portal', lobo2: 'lobo' };
 export const enemyArt = (id: string) => ENEMY_ART[id] ?? id;
 
 export function hasDrawn(id: string): boolean {

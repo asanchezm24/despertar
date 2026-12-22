@@ -13,6 +13,7 @@
     "sprites": "node scripts/sprites.mjs"
   },
   "devDependencies": {
+    "happy-dom": "^21.0.4",
     "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

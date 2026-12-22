@@ -81,6 +81,17 @@
     "faces": "left",
     "scale": 0.85
   },
+  "jefe_arana": {
+    "from": "arana",
+    "recipe": {
+      "hue": -75,
+      "minSat": 0.35,
+      "sat": 1.25,
+      "light": 0.85
+    },
+    "faces": "left",
+    "scale": 1.3
+  },
   "slime": {
     "sheet": "slime.png",
     "pitch": 3.4,
@@ -256,7 +267,7 @@
     "faces": "right",
     "scale": 1.0
   },
-  "guardias": {
+  "guardia": {
     "sheet": "guardias.jpeg",
     "pitch": 3.4,
     "gap": 2,

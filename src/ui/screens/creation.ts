@@ -13,7 +13,7 @@ import { weekId, weeklyRule } from '../../data/weekly';
 import { ACH_BY_ID } from '../../data/achievements';
 import { EYE_COLORS, HAIR_COLORS, HUNTER_HAIRS, HUNTER_OUTFITS, OUTFIT_COLORS, PANTS_COLORS, SKIN_TONES, type HunterLook } from '../../data/pixel';
 import { hunterSprite } from '../pixel-art';
-import { legacy } from '../../core/meta';
+import { legacy, playedRuns } from '../../core/meta';
 import { Rng } from '../../core/rng';
 import { STAT_KEYS, type AffinityId } from '../../core/types';
 import { STAT_NAMES } from '../../core/player';
@@ -156,16 +156,19 @@ export function creationScreen(app: App): HTMLElement {
       for (const id of ach) row.append(btn(ACH_BY_ID[id].insignia, () => { d.insignia = d.insignia === id ? null : id; rerender(); }, { variant: d.insignia === id ? 'primary' : 'ghost', hint: ACH_BY_ID[id].insigniaDesc }));
       extra.push(panel('🏅 Insignia (una por run)', row));
     }
-    const wk = weekId();
-    const wr = weeklyRule(wk);
-    const wbest = app.meta.weekly && app.meta.weekly.week === wk ? ` · tu mejor: ${app.meta.weekly.result === 'win' ? 'victoria' : `día ${app.meta.weekly.day}`}` : '';
-    extra.push(panel('Desafío semanal', h('div', { class: 'chip-row' },
-      h('button', { class: `chip${d.weekly ? ' selected' : ''}`, onclick: () => { d.weekly = !d.weekly; if (d.weekly) d.daily = false; rerender(); } }, d.weekly ? `🗓 Activado (${wk})` : `🗓 ${wr.name}`)),
-      h('p', { class: 'note' }, `${wr.desc} Misma semilla para todos esta semana${wbest}.`)));
-    const best = app.meta.daily && app.meta.daily.date === today() ? ` · tu mejor hoy: ${app.meta.daily.result === 'win' ? 'victoria' : `día ${app.meta.daily.day}`}` : '';
-    extra.push(panel('Desafío diario', h('div', { class: 'chip-row' },
-      h('button', { class: `chip${d.daily ? ' selected' : ''}`, onclick: () => { d.daily = !d.daily; if (d.daily) d.weekly = false; rerender(); } }, d.daily ? `📅 Activado (${today()})` : '📅 Jugar el desafío de hoy')),
-      h('p', { class: 'note' }, `Misma semilla para todos hoy: mismos portales y eventos${best}.`)));
+    // Los desafíos aparecen cuando ya has jugado una run entera.
+    if (playedRuns(app.meta) > 0) {
+      const wk = weekId();
+      const wr = weeklyRule(wk);
+      const wbest = app.meta.weekly && app.meta.weekly.week === wk ? ` · tu mejor: ${app.meta.weekly.result === 'win' ? 'victoria' : `día ${app.meta.weekly.day}`}` : '';
+      extra.push(panel('Desafío semanal', h('div', { class: 'chip-row' },
+        h('button', { class: `chip${d.weekly ? ' selected' : ''}`, onclick: () => { d.weekly = !d.weekly; if (d.weekly) d.daily = false; rerender(); } }, d.weekly ? `🗓 Activado (${wk})` : `🗓 ${wr.name}`)),
+        h('p', { class: 'note' }, `${wr.desc} Misma semilla para todos esta semana${wbest}.`)));
+      const best = app.meta.daily && app.meta.daily.date === today() ? ` · tu mejor hoy: ${app.meta.daily.result === 'win' ? 'victoria' : `día ${app.meta.daily.day}`}` : '';
+      extra.push(panel('Desafío diario', h('div', { class: 'chip-row' },
+        h('button', { class: `chip${d.daily ? ' selected' : ''}`, onclick: () => { d.daily = !d.daily; if (d.daily) d.weekly = false; rerender(); } }, d.daily ? `📅 Activado (${today()})` : '📅 Jugar el desafío de hoy')),
+        h('p', { class: 'note' }, `Misma semilla para todos hoy: mismos portales y eventos${best}.`)));
+    }
     return h(
       'main',
       { class: 'screen' },

@@ -15,6 +15,7 @@ beforeAll(() => {
 import { Game } from '../src/core/game';
 import { bestWeekly, defaultMeta } from '../src/core/meta';
 import { makeEquipment, makeMaterial } from '../src/core/loot';
+import { EVENTS } from '../src/data/events';
 import { GEMS } from '../src/data/gems';
 import { TEST_QUESTIONS } from '../src/data/test-questions';
 
@@ -114,5 +115,54 @@ describe('correcciones de la revisión 3', () => {
     g.buyMaterial('nucleo');
     expect(g.countItem('nucleo')).toBe(1);
     expect(g.buyMaterial('nucleo')).toContain('núcleos');
+  });
+});
+
+describe('Cacería, némesis y abandonos', () => {
+  /** Pasa los días sin hacer nada, ganando cada combate de la Cacería. */
+  function hunted(seed: number, maxDays: number, rival: boolean) {
+    const g = newGame(seed);
+    g.run.maxDays = maxDays;
+    g.run.nemesis!.met = 0;
+    g.run.hunt = { by: 'monarca', stage: 0, wins: 0, lord: 'el Monarca de la Plaga', rivalName: rival ? g.run.nemesis!.name : 'el Heraldo del Monarca', rivalAff: 'fuego', last: 0 };
+    const seen: { id: string; day: number }[] = [];
+    while (g.run.day < maxDays) {
+      g.run.queue = [];
+      g.run.combat = null; // sin castigos por misiones: aquí solo cuenta el calendario
+      g.run.quest = null;
+      g.advanceDays(1);
+      const sc = g.run.queue.find((s) => s.type === 'event');
+      if (sc?.type !== 'event') continue;
+      seen.push({ id: sc.eventId, day: g.run.day });
+      if (sc.eventId.startsWith('hunt_')) EVENTS.find((e) => e.id === sc.eventId)!.onWin!(g);
+      if (sc.eventId.startsWith('nem_')) g.run.nemesis!.met++;
+    }
+    return seen;
+  }
+  it('la Cacería siempre llega al rival con margen antes del final', () => {
+    for (const maxDays of [30, 32, 35]) for (let seed = 1; seed <= 40; seed++) {
+      const seen = hunted(seed, maxDays, false).filter((s) => s.id.startsWith('hunt_'));
+      expect(seen.map((s) => s.id), `semilla ${seed}`).toEqual(['hunt_horda', 'hunt_horda', 'hunt_subdito', 'hunt_rival']);
+      expect(seen[3].day, `semilla ${seed}`).toBeLessThanOrEqual(maxDays - 4);
+    }
+  });
+  it('el mal presentimiento sobre el otro cazador sale como mucho una vez', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const seen = hunted(seed, 35, true);
+      const rival = seen.findIndex((s) => s.id === 'hunt_rival');
+      expect(seen.slice(0, rival).filter((s) => s.id === 'nem_decision').length, `semilla ${seed}`).toBeLessThanOrEqual(1);
+    }
+  });
+  it('abandonar no desbloquea la Torre, pero terminar runs sí', () => {
+    const play = (abandon: boolean) => {
+      const meta = { ...defaultMeta(), runsFinished: 9 };
+      const g = newGame(3);
+      g.meta = meta;
+      if (abandon) g.abandon();
+      else g.endRun('lose');
+      return g.meta;
+    };
+    expect(play(true)).toMatchObject({ runsFinished: 10, abandons: 1, towerUnlocked: false, winStreak: 0 });
+    expect(play(false)).toMatchObject({ runsFinished: 10, towerUnlocked: true });
   });
 });

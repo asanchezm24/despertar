@@ -20,7 +20,7 @@ import { EVENTS, type EventChoice, type EventDef } from '../data/events';
 import { Rng } from './rng';
 import { write } from './save';
 import {
-  baseAwakeningChance, legacy, startAwakeningChance, streakBonus, TOWER_UNLOCK_RUNS,
+  baseAwakeningChance, legacy, playedRuns, startAwakeningChance, streakBonus, TOWER_UNLOCK_RUNS,
   betterWeekly,
 } from './meta';
 import {
@@ -1141,17 +1141,33 @@ export class Game {
     const h = r.hunt;
     if (h && h.stage < 3 && r.day >= 7 && r.day - h.last >= (h.stage === 0 ? 4 : 5) && !r.travel) {
       const chance = this.pact('caceria') ? 0.6 : 0.35;
-      if (h.stage === 2 ? r.day >= 24 : this.rng.chance(chance)) {
+      const due = r.day >= this.huntDue();
+      // Cada paso se fuerza una sola vez: a quien huye no le llueven encuentros.
+      const step = `${h.stage}-${h.wins}`;
+      if (h.stage === 2 ? due : (due && h.forced !== step) || this.rng.chance(chance)) {
+        if (due) h.forced = step;
         h.last = r.day;
         this.startEvent(h.stage === 0 ? 'hunt_horda' : h.stage === 1 ? 'hunt_subdito' : 'hunt_rival');
         return;
       }
     }
     const n = r.nemesis;
-    if (n && !n.defeated && !r.travel && r.day >= 4 && r.day - n.last >= 6 && this.rng.chance(0.25)) {
+    // Si el otro cazador será el rival de la Cacería, tras el mal presentimiento ya no vuelve hasta entonces.
+    const waiting = !!n && n.met >= 3 && !!h && h.stage < 3 && h.rivalName === n.name;
+    if (n && !n.defeated && !waiting && !r.travel && r.day >= 4 && r.day - n.last >= 6 && this.rng.chance(0.25)) {
       n.last = r.day;
       this.startEvent(n.met === 0 ? 'nem_encuentro' : n.met === 1 ? 'nem_portal' : 'nem_decision');
     }
+  }
+
+  /**
+   * Día en que el siguiente paso de la Cacería llega seguro: hordas, súbdito y rival
+   * caben antes del final aunque la suerte no acompañe (proporcional a la duración).
+   */
+  huntDue(): number {
+    const h = this.run.hunt!;
+    const day = h.stage === 0 ? (h.wins === 0 ? 10 : 15) : h.stage === 1 ? 20 : 24;
+    return Math.round((day * this.run.maxDays) / 35);
   }
 
   /** Nombre del cazador némesis (para textos). */
@@ -2538,6 +2554,7 @@ export class Game {
     }
     r.result = result;
     m.runsFinished++;
+    if (r.flags.abandoned) m.abandons = (m.abandons ?? 0) + 1;
     if (result === 'win') {
       m.wins++;
       m.winsByAffinity[this.p.primaryAffinity] = (m.winsByAffinity[this.p.primaryAffinity] ?? 0) + 1;
@@ -2577,7 +2594,7 @@ export class Game {
     }
     this.mark(result === 'win' ? 'Sobrevives al Gran Portal.' : `Caes en el día ${r.day}.`);
     this.checkAchievements(result);
-    const unlockedNow = !m.towerUnlocked && m.runsFinished >= TOWER_UNLOCK_RUNS;
+    const unlockedNow = !m.towerUnlocked && playedRuns(m) >= TOWER_UNLOCK_RUNS;
     if (unlockedNow) m.towerUnlocked = true;
     r.dungeon = null;
     r.combat = null;

@@ -8,6 +8,9 @@ import { pixelize } from './pixelize.mjs';
 const cfg = JSON.parse(readFileSync('art/combate.json', 'utf8'));
 const OUT = 'public/assets/sprites/combate';
 mkdirSync(OUT, { recursive: true });
+// Solo algunos: `npm run sprites -- arana jefe_arana` (los derivados necesitan también su origen).
+const only = process.argv.slice(2);
+const prev = only.length ? JSON.parse(readFileSync('src/data/combat-sprites.json', 'utf8')) : {};
 const manifest = {};
 const built = {};
 
@@ -176,6 +179,7 @@ function cutSheet(r, rowNames, gap = 3, expect = null) {
 
 for (const [id, c] of Object.entries(cfg)) {
   if (id.startsWith('_')) continue;
+  if (only.length && !only.includes(id)) { if (prev[id]) manifest[id] = prev[id]; continue; }
   if (c.sheet) {
     const src = `art/raw/combate/${c.sheet}`;
     if (!existsSync(src)) { console.warn(`${id}: falta ${src}`); continue; }
