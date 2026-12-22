@@ -18,7 +18,7 @@ import { EVOLUTIONS, TAG_EFFECT, WEAPON_EFFECTS, skillMasteryLevel } from '../da
 import type { TestAnswer } from '../data/test-questions';
 import { EVENTS, type EventChoice, type EventDef } from '../data/events';
 import { Rng } from './rng';
-import { write } from './save';
+import { write, writeStory } from './save';
 import {
   baseAwakeningChance, legacy, playedRuns, startAwakeningChance, streakBonus, TOWER_UNLOCK_RUNS,
   betterWeekly,
@@ -149,6 +149,7 @@ export class Game {
   /** Guarda run + meta de forma atómica (una run terminada ya no se guarda). */
   commit(): void {
     this.run.seed = this.rng.seed;
+    if (this.run.story) { writeStory(this.run); return; }
     write(this.run.phase === 'ended' ? null : this.run, this.meta);
   }
 

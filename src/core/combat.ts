@@ -11,6 +11,7 @@ import { SYNERGIES, SYNERGY_BY_ID, type SynergyApi, type StartApi } from '../dat
 import { CLASSES } from '../data/classes';
 import { CONSUMABLES } from '../data/items';
 import { awakeningFor } from '../data/affinities';
+import { finishStoryFight } from '../story/engine';
 import { EVENTS } from '../data/events';
 import type { Game } from './game';
 import { rankIndex, extra, perkIds, totalStats } from './player';
@@ -34,8 +35,8 @@ export interface EnemySpec {
   name?: string;
   /** Cazador con clase y afinidad. */
   hunter?: { cls: BaseClassId; aff: AffinityId };
-  /** Afinidad forzada. */
-  element?: AffinityId;
+  /** Afinidad forzada (null = sin afinidad). */
+  element?: AffinityId | null;
   /** Afijos forzados (élites). */
   affixes?: string[];
   /** Esbirro (menos recompensa). */
@@ -163,7 +164,7 @@ function buildEnemy(g: Game, spec: EnemySpec, _i: number): Combatant {
     boss: !!bossFlag,
     portrait: spec.mimic ? '📦' : def.icon,
     art: spec.mimic ? undefined : spec.hunter ? HUNTER_ART[spec.hunter.cls] : def.art,
-    element: spec.element ?? spec.hunter?.aff ?? (spec.mimic ? undefined : def.element),
+    element: spec.element === null ? undefined : spec.element ?? spec.hunter?.aff ?? (spec.mimic ? undefined : def.element),
     minion: spec.minion,
   };
   if (spec.hunter) c.hunter = spec.hunter;
@@ -966,6 +967,7 @@ export function skillPreview(g: Game, id: string, targetUid?: string): SkillPrev
 }
 
 function discover(g: Game, id: string): void {
+  if (g.run.story) return; // en la historia no se descubren sinergias del códice
   if (!g.run.synergiesFound.includes(id)) {
     g.run.synergiesFound.push(id);
     const isNew = !g.meta.codex.synergies.includes(id);
@@ -1109,7 +1111,12 @@ export function playerAct(g: Game, action: PlayerAction): void {
   const plStunned = hasStatus(pl, 'aturdido') || (hasStatus(pl, 'congelado') && g.rng.chance(0.5)) || (hasStatus(pl, 'paralizado') && g.rng.chance(0.5));
   const wasRooted = hasStatus(pl, 'enraizado');
   consumeControl(pl);
-  if (plStunned) {
+  // Historia: Adri todavía es novato y a veces duda (nunca dos turnos seguidos).
+  const doubts = action.type === 'skill' && !!combat.mods.hesitate && !combat.mods.doubted && g.rng.chance(combat.mods.hesitate);
+  if (combat.mods.hesitate) combat.mods.doubted = doubts ? 1 : 0;
+  if (doubts && !plStunned) {
+    combat.log.push('Te bloqueas pensando cuál es la mejor opción. Cuando te decides, ya es tarde.');
+  } else if (plStunned) {
     combat.log.push('Estás aturdido y no puedes actuar.');
   } else {
     switch (action.type) {
@@ -1272,6 +1279,10 @@ function useSkill(g: Game, combat: CombatState, user: Combatant, skill: SkillDef
     case 'mana':
       g.p.mp = Math.min(g.d.maxMp, g.p.mp + Math.round(g.d.maxMp * 0.4));
       combat.log.push('Recuperas maná.');
+      break;
+    case 'sobrecarga':
+      combat.impulse = Math.min(3, (combat.impulse ?? 0) + 2);
+      combat.log.push('⚡ Tus reflejos se disparan: +2 de Impulso.');
       break;
     case 'command':
       combat.mods.command = 1;
@@ -1453,6 +1464,7 @@ function guardHit(g: Game, combat: CombatState, user: Combatant, t: Combatant, s
   const holy = el === 'luz' && t.tags.some((x) => HOLY_BANE.includes(x));
   let gd = weak || holy ? 1 : crit ? 1 : 0;
   if (skill.tags.includes('romper')) gd += 1;
+  if (skill.special === 'nodos') gd += 2;
   if (user.role === 'player' && hasB(g, 'b_thomas_puno') && gd > 0) gd *= 2;
   if (user.role === 'player') {
     gd += masteryOf(g, skill.id).guard;
@@ -1982,6 +1994,14 @@ function syncBack(g: Game, combat: CombatState): void {
 function checkEnd(g: Game, combat: CombatState): boolean {
   if (combat.finished) return true;
   const pl = combat.allies.find((a) => a.role === 'player')!;
+  // Historia: el combate se corta cuando el guion lo pide (no cuenta como derrota).
+  if (combat.mods.cutTurn && (combat.turn > combat.mods.cutTurn || pl.hp <= pl.maxHp * 0.35)) {
+    combat.mods.cut = 1;
+    pl.hp = Math.max(1, pl.hp);
+    combat.finished = 'win';
+    syncBack(g, combat);
+    return true;
+  }
   if (pl.hp <= 0) {
     combat.finished = 'lose';
     syncBack(g, combat);
@@ -2000,6 +2020,7 @@ export function finishCombat(g: Game): void {
   const combat = g.run.combat;
   if (!combat || !combat.finished) return;
   const ctx = combat.context;
+  if (ctx.type === 'story') { finishStoryFight(g, combat); return; }
   g.run.combat = null;
   g.run.phase = combat.returnPhase === 'combat' ? 'day' : combat.returnPhase;
 

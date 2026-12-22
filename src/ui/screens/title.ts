@@ -29,6 +29,7 @@ export function titleScreen(app: App): HTMLElement {
           app.go('creation');
         },
       },
+      { label: '📖 Historia', hint: app.tale && !app.tale.run.story!.done ? 'Continuar' : 'Juega como Adri', variant: 'ghost', onSelect: () => app.go('story') },
       { label: 'Códice', hint: `${m.codex.synergies.length} sinergias`, variant: 'ghost', onSelect: () => app.go('codex') },
       { label: 'Historial', hint: `${m.wins}/${m.runsFinished} victorias`, variant: 'ghost', onSelect: () => app.go('history') },
       { label: 'Ajustes', variant: 'ghost', onSelect: () => app.go('settings') },

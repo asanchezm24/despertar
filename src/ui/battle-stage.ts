@@ -115,7 +115,7 @@ function enemySprite(c: Combatant): HTMLElement {
 export function battleStage(g: Game, c: CombatState, target: string | null, onPick: (uid: string) => void, f: StageFx): HTMLElement {
   if (liveCombat !== c) { liveCombat = c; liveNodes.clear(); }
   const theme = g.run.dungeon?.theme;
-  const bgKey = theme && THEME_BY_ID[theme] ? theme : undefined;
+  const bgKey = g.run.story?.bg ?? (theme && THEME_BY_ID[theme] ? theme : undefined);
   const bg = reuse(`bg|${bgKey}`, () => {
     const el = h('div', { class: 'stage-bg' });
     el.appendChild(h('img', { src: battleBackgroundPng(bgKey), alt: '', decoding: 'async', draggable: 'false' }));

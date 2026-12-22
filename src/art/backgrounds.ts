@@ -24,6 +24,12 @@ const THEME_BG: Record<string, BgDef> = {
   gran_muralla: { kind: 'castle', sky: '#c89a6a', wall: '#8a7a5a', floor: '#9a8a68', accent: '#ffcf8a' },
   catedral: { kind: 'crypt', sky: '#140a14', wall: '#3a2a3a', floor: '#4a3a48', accent: '#c84aff' },
   monte_fuji: { kind: 'tundra', sky: '#f0b0a0', wall: '#e8e0e8', floor: '#8a9a7a', accent: '#ff8aa0' },
+  // Modo historia
+  h_calle: { kind: 'city', sky: '#0a0e18', wall: '#2a2e3c', floor: '#343a48', accent: '#ffb45a' },
+  h_cueva: { kind: 'cave', sky: '#0e1420', wall: '#2e3a4e', floor: '#3a4658', accent: '#a86bff' },
+  h_roja: { kind: 'cave', sky: '#1c060c', wall: '#4e1a26', floor: '#5a2430', accent: '#a86bff' },
+  h_agua: { kind: 'lake', sky: '#1a0812', wall: '#4a2038', floor: '#3a2a4a', accent: '#b98aff' },
+  h_forja: { kind: 'castle', sky: '#1a0a0c', wall: '#4a3438', floor: '#503a3c', accent: '#a86bff' },
 };
 
 const ARENA: BgDef = { kind: 'arena', sky: '#0e1830', wall: '#24345a', floor: '#3a4a6a', accent: '#5ad0ff' };

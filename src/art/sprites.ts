@@ -76,8 +76,12 @@ export function enemySideSprite(id: string, pose: Pose) {
 
 import { EYE_COLORS, HAIR_COLORS, OUTFIT_COLORS, PANTS_COLORS, SKIN_TONES, HUNTER_HAIRS, HUNTER_OUTFITS } from '../data/pixel';
 
+import { CAST_LOOKS } from '../story/cast';
+
 /** Aspecto estable para un compañero a partir de su nombre. */
 export function lookFor(name: string): HunterLook {
+  const known = CAST_LOOKS[name];
+  if (known) return known;
   let n = 0;
   for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
   const pick = <T>(arr: T[], k: number) => arr[(n >>> k) % arr.length];
