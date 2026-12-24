@@ -559,4 +559,6 @@ export interface Meta {
   weekly?: { week: string; result: 'win' | 'lose'; day: number; level: number } | null;
   /** Logros conseguidos (ids de ACHIEVEMENTS). */
   achievements?: string[];
+  /** Tutorial: ya visto o saltado, o pedido otra vez en Ajustes. */
+  tutorial?: 'done' | 'again';
 }

@@ -1227,3 +1227,15 @@ button, a, input, select { touch-action: manipulation; }
 .story-stat { color: inherit; font: inherit; min-height: 48px; border: 1px solid var(--line-soft); border-radius: 8px; }
 .story-fig.quiet { filter: brightness(0.5); }
 .story-end-title { text-align: center; font-family: var(--font-title); font-size: 1.3rem; color: #b98aff; }
+
+/* ===== Tutorial de la primera run ===== */
+.tut-layer { position: fixed; inset: 0; z-index: 60; touch-action: none; overscroll-behavior: contain; }
+.tut-ring { position: fixed; border: 2px solid var(--gold); border-radius: 8px; box-shadow: 0 0 14px rgba(255, 211, 107, 0.7), 0 0 0 200vmax rgba(2, 4, 10, 0.72); pointer-events: none; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; }
+.tut-ring.none { left: 50% !important; top: 50% !important; width: 0 !important; height: 0 !important; border: 0; }
+.tut-card { position: fixed; left: 0; right: 0; margin: 0 auto; width: calc(100% - 32px); max-width: 448px; background: rgba(8, 18, 40, 0.97); padding: 12px 16px 14px; }
+.tut-card .sys-body { min-height: 0; }
+.tut-count { margin-left: auto; color: var(--text-dim); }
+.tut-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.tut-actions .sys-btn { flex: 1; width: auto; }
+.tut-skip { min-height: 44px; padding: 8px 4px; font: inherit; font-size: 0.9rem; color: var(--text-dim); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .tut-ring { transition: none; } }

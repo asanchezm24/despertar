@@ -89,6 +89,9 @@ export function settingsScreen(app: App): HTMLElement {
   return h('main', { class: 'screen screen-top' },
     h('div', { class: 'overlay-head' }, h('h1', {}, '⚙ Ajustes'), btn('✕', () => close(app), { variant: 'ghost' })),
     panel('Opciones', toggle('Sonido', 'sound'), toggle('Vibración', 'haptics'), toggle('Enemigos en pixel art (si no, ilustraciones)', 'pixelArt'), h('label', { class: 'toggle' }, h('span', {}, 'Velocidad del texto'), speed)),
+    panel('Ayuda',
+      h('p', { class: 'note' }, 'El Sistema vuelve a explicarte lo básico en la partida en curso o, si no tienes, en la próxima.'),
+      btn('Repetir tutorial', () => app.repeatTutorial(), { variant: 'ghost' })),
     panel('Datos',
       h('p', { class: 'note' }, 'Todo se guarda en este dispositivo tras cada acción. Puedes copiar un código de seguridad para guardarlo fuera o pasarlo a otro dispositivo.'),
       btn('Copiar código de seguridad', async () => {

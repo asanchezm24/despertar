@@ -21,6 +21,7 @@ import { merchantScreen, shopScreen, smithScreen } from './screens/shops';
 import { codexScreen, historyScreen, settingsScreen } from './screens/codex';
 import { chaptersScreen, storyScreen } from './screens/story';
 import { toast } from './system-window';
+import { showTutorial, startTutorial, wantsTutorial } from './tutorial';
 
 export type View = 'title' | 'creation' | 'codex' | 'history' | 'settings' | 'story' | 'game';
 export type Overlay = 'inventory' | 'sheet' | 'shop' | 'smith' | 'merchant' | 'codex' | null;
@@ -164,6 +165,7 @@ export class App {
 
   newGame(g: Game): void {
     const before = { run: null, meta: structuredClone(this.meta) };
+    if (wantsTutorial(g.meta)) startTutorial(g);
     this.meta = g.meta;
     this.g = g;
     if (!this.persist(() => g.commit(), before)) {
@@ -274,6 +276,21 @@ export class App {
       window.scrollTo(0, 0);
     } else {
       window.scrollTo(0, scrollY);
+    }
+    showTutorial(this, key);
+  }
+
+  /** Repite el tutorial: en la partida en curso o, si no hay, en la próxima. */
+  repeatTutorial(): void {
+    const g = this.run;
+    if (g && g.run.phase !== 'ended' && g.run.phase !== 'tower') {
+      startTutorial(g);
+      this.saveMeta();
+      this.go('game');
+    } else {
+      this.meta.tutorial = 'again';
+      this.saveMeta();
+      toast('El tutorial saldrá en tu próxima partida.');
     }
   }
 
