@@ -5,7 +5,7 @@
 //   recarga el estado bueno en lugar de pisarlo.
 // Si cambia la estructura, se sube SAVE_VERSION y se añade una migración en `read()`.
 
-import type { Meta, RunState } from './types';
+import type { Meta, RunState, StorySave } from './types';
 
 export const SAVE_KEY = 'despertar:save';
 const LEGACY_PREFIX = 'despertar:';
@@ -17,6 +17,8 @@ export interface Snapshot {
   savedAt: string;
   run: RunState | null;
   meta: Meta | null;
+  /** Modo historia: hueco propio, independiente de la run. */
+  story?: StorySave | null;
 }
 
 export class StaleSaveError extends Error {
@@ -87,14 +89,28 @@ export function storedRev(): number {
   return parse(localStorage.getItem(SAVE_KEY))?.rev ?? 0;
 }
 
-/** Escribe run + meta de una vez. Lanza StaleSaveError si otra pestaña escribió antes. */
-export function write(run: RunState | null, meta: Meta): number {
+/**
+ * Escribe la instantánea de una vez. Lanza StaleSaveError si otra pestaña escribió antes.
+ * Lo que llega como `undefined` se queda como estaba guardado.
+ */
+export function write(run: RunState | null | undefined, meta: Meta | undefined, story?: StorySave | null): number {
   // localStorage es síncrono dentro de una pestaña: comprobar y escribir sin ceder el hilo.
-  if (storedRev() !== knownRev) throw new StaleSaveError();
-  const snap: Snapshot = { v: SAVE_VERSION, rev: knownRev + 1, savedAt: new Date().toISOString(), run, meta };
+  const prev = peek();
+  if (prev.rev !== knownRev) throw new StaleSaveError();
+  const snap: Snapshot = {
+    v: SAVE_VERSION, rev: knownRev + 1, savedAt: new Date().toISOString(),
+    run: run === undefined ? prev.run : run, meta: meta ?? prev.meta, story: story === undefined ? prev.story ?? null : story,
+  };
   localStorage.setItem(SAVE_KEY, JSON.stringify(snap)); // si falla (cuota), knownRev no cambia
   knownRev = snap.rev;
   return knownRev;
+}
+
+/** Guarda la partida del modo historia sin tocar la run ni el progreso permanente. */
+export function writeStory(run: RunState): number {
+  const ends = { ...peek().story?.ends };
+  if (run.story?.done) ends[run.story.chapter] = { player: run.player, story: run.story };
+  return write(undefined, undefined, { run, ends });
 }
 
 /** Pide al navegador que no borre los datos (Safari los purga tras días sin uso si no). */
@@ -126,6 +142,8 @@ export function parseCode(code: string): Snapshot {
   if (!snap || typeof snap !== 'object' || !snap.meta || typeof snap.meta !== 'object') throw new Error('Código no válido');
   if (snap.v !== SAVE_VERSION) throw new Error(`Código de una versión no compatible (v${snap.v})`);
   if (snap.run !== null && !validRun(snap.run)) throw new Error('La partida del código está incompleta');
+  const tale = snap.story?.run;
+  if (tale && (!validRun(tale) || !tale.story || typeof tale.story.node !== 'string')) throw new Error('La historia del código está incompleta');
   return snap;
 }
 

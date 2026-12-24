@@ -291,13 +291,13 @@ export function combatScreen(app: App, g: Game): HTMLElement {
     // Solo una vez por combate: cambiar entre Resumido y Detallado redibuja la pantalla.
     if (resultHeard !== c) {
       resultHeard = c;
-      if (win) sfx.victory();
+      if (win && !c.mods.cut) sfx.victory();
       else if (c.finished === 'lose') sfx.defeat();
     }
     return h(
       'main',
       { class: `screen combat-screen result-${c.finished}` },
-      h('div', { class: 'combat-result' }, win ? 'VICTORIA' : c.finished === 'fled' ? 'HUIDA' : 'DERROTA'),
+      h('div', { class: 'combat-result' }, c.mods.cut ? 'TE SUPERAN' : win ? 'VICTORIA' : c.finished === 'fled' ? 'HUIDA' : 'DERROTA'),
       c.bestHit || c.dmgBy ? h('div', { class: 'dmg-break' },
         h('div', { class: 'dmg-break-title' }, '📊 Desglose de daño'),
         ...Object.entries(c.dmgBy ?? {}).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([k, v]) => h('div', { class: 'dmg-row' }, h('span', {}, k), h('strong', {}, String(v)))),

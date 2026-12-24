@@ -194,6 +194,8 @@ export interface BossKit {
   ultimate?: { name: string; text: string; every: number; charge: number; power: number; all?: boolean };
   /** Se enfurece (+ataque) cuando cae otro enemigo. */
   enrage?: boolean;
+  /** Coraza: recibe menos daño (fracción) mientras conserve la guardia. */
+  ward?: { cut: number; off: string; on: string };
 }
 
 export const BOSS_KITS: Record<string, BossKit> = {
@@ -216,6 +218,11 @@ export const BOSS_KITS: Record<string, BossKit> = {
   jefe_reina_plaga: { summon: { at: [0.75, 0.4], def: 'insecto_plaga', n: 2, text: 'pone huevos que eclosionan' }, enrage: true },
   heraldo_itarim: { reflect: 4, ultimate: { name: 'Polvo de estrellas', text: 'las estrellas se apagan una a una', every: 3, charge: 1, power: 2.6, all: true } },
   gran_portal: { summon: { at: [0.75, 0.5, 0.25], def: '', n: 1, text: 'abre una grieta y llegan refuerzos' }, ultimate: { name: 'Colapso del portal', text: 'el portal entero se contrae', every: 4, charge: 2, power: 2.7, all: true }, enrage: true },
+  soberano_sal: {
+    ward: { cut: 0.5, off: 'La coraza de estática se apaga: ¡ahora!', on: 'La estática violeta vuelve a envolver al Soberano.' },
+    ultimate: { name: 'Lanza de cristal', text: 'reúne la luz violeta de su corona', every: 4, charge: 1, power: 2, all: true },
+  },
+  centinela: { ultimate: { name: 'Pulso de fundición', text: 'el núcleo se pone al rojo', every: 4, charge: 1, power: 2 } },
   rival: { ultimate: { name: 'Autoridad', text: 'despliega todo su poder', every: 4, charge: 1, power: 2.6, all: true } },
 };
 

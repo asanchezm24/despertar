@@ -13,6 +13,10 @@ export const SUMMON_IMAGES = new Set<string>(['alma', 'elemental', 'enjambre', '
 /** Retratos de cazador por posición del selector (hunter_01 → 0); null = sin ilustración. */
 export const HUNTER_IMAGES: (string | null)[] = ['hunter_01', 'hunter_02', 'hunter_03', null, 'hunter_05', 'hunter_06', null, 'hunter_08', 'hunter_09', 'hunter_10', 'hunter_11', 'hunter_12', 'hunter_13'];
 
+/** Retrato exclusivo del protagonista de la historia: no sale en la creación de la run normal. */
+export const ADRI_PORTRAIT = 16;
+HUNTER_IMAGES[ADRI_PORTRAIT] = 'adri';
+
 export function artUrl(kind: 'enemigos' | 'objetos' | 'invocaciones' | 'cazadores', id: string): string {
   return `${import.meta.env.BASE_URL}assets/${kind}/${id}.webp`;
 }

@@ -63,6 +63,13 @@ sk('generic', 'respirar', 'Respiración de maná', 'Recuperas vida.', { cost: 6,
 sk('generic', 'lanzar_piedra', 'Lanzar escombros', 'Daño a distancia.', { cost: 3, power: 1.2, tags: ['fisico', 'distancia'] });
 sk('generic', 'grito', 'Grito de guerra', 'Debilita a todos los enemigos.', { cost: 8, target: 'all', tags: ['debuff'], apply: [{ id: 'debil', chance: 0.8, turns: 2 }] });
 
+// ===== Modo historia (solo las aprende Adri) =====
+sk('story', 'h_sobrecarga', 'Sobrecarga Neuronal', 'El Sistema acelera tus nervios: más daño y 2 de Impulso.', { cost: 7, cooldown: 3, target: 'self', tags: ['buff'], self: [{ id: 'fortalecido', chance: 1, turns: 3 }], special: 'sobrecarga', exclusive: true });
+sk('story', 'h_bioelectrica', 'Afinidad Bioeléctrica', 'Tu propia corriente baja por la daga. En un enemigo mojado, salta a los demás.', { cost: 5, power: 1.4, scale: 'mix', tags: ['rayo', 'fisico'], affinity: 'rayo', apply: [{ id: 'electrizado', chance: 0.5, turns: 2, power: 0.2 }], exclusive: true });
+sk('story', 'h_lectura', 'Lectura de Flujo', 'Ves por dónde circula el maná y golpeas el nodo: baja 3 de guardia y marca.', { cost: 6, cooldown: 2, power: 0.8, scale: 'mix', tags: ['fisico', 'romper'], special: 'nodos', apply: [{ id: 'marca', chance: 1, turns: 3 }], exclusive: true });
+sk('story', 'h_conduccion', 'Conducción Forzada', 'Usas al enemigo como cable: atraviesa el metal, puede paralizar y debilita la guardia.', { cost: 10, cooldown: 2, power: 2, scale: 'mag', tags: ['rayo', 'magico'], affinity: 'rayo', special: 'cortocircuito', apply: [{ id: 'paralizado', chance: 0.5, turns: 2 }], exclusive: true });
+sk('story', 'h_paso', 'Paso de Relámpago', 'Lanzas la daga y apareces donde cae. Golpe casi siempre crítico y quedas difícil de seguir.', { cost: 8, cooldown: 3, power: 1.9, scale: 'mix', tags: ['rayo', 'fisico', 'critico'], affinity: 'rayo', self: [{ id: 'sigilo', chance: 1, turns: 1 }], exclusive: true });
+
 // ===== Afinidades =====
 sk('fuego', 'f_bola', 'Bola de fuego', 'Quema al objetivo.', { cost: 6, power: 1.5, scale: 'mag', tags: ['fuego', 'magico'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 0.7, turns: 3, power: 0.3 }] });
 sk('fuego', 'f_muro', 'Muro de llamas', 'Quema a todos los enemigos.', { cost: 12, target: 'all', power: 0.9, scale: 'mag', tags: ['fuego', 'magico', 'area'], affinity: 'fuego', apply: [{ id: 'quemadura', chance: 0.5, turns: 2, power: 0.25 }], minLevel: 3 });

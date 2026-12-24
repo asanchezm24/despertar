@@ -199,6 +199,8 @@ export interface Combatant {
   portrait?: string;
   /** Ilustración SVG (arquetipo) para enemigos. */
   art?: string;
+  /** Sprite propio (modo historia), en lugar del que toca por su id. */
+  sprite?: string;
   /** Afinidad elemental (enemigos). */
   element?: AffinityId;
   /** Guardia: se baja golpeando su debilidad; a 0 queda roto. */
@@ -271,7 +273,8 @@ export type CombatContext =
   | { type: 'tower'; floor: number }
   | { type: 'event'; eventId: string; winFlag?: string; nonLethal?: boolean }
   | { type: 'punishment' }
-  | { type: 'betrayal'; companionUid: string };
+  | { type: 'betrayal'; companionUid: string }
+  | { type: 'story' };
 
 // ===== Mazmorras =====
 
@@ -350,7 +353,9 @@ export interface RunState {
   /** Resonancia: sube con decisiones/eventos muy buenos (mega despertar). */
   resonance: number;
   flags: Record<string, number>;
-  phase: 'day' | 'dungeon' | 'combat' | 'tower' | 'ended';
+  phase: 'day' | 'dungeon' | 'combat' | 'tower' | 'ended' | 'story';
+  /** Modo historia: solo en las partidas de historia (guardado aparte de la run). */
+  story?: StoryState;
   dayOptions: DayOption[];
   usedToday: string[];
   quest: DailyQuest | null;
@@ -412,6 +417,47 @@ export interface RunState {
   /** Cronología de la run y estadísticas para el final. */
   timeline?: { day: number; text: string }[];
   stats?: { dmgBy: Record<string, number>; worst?: { name: string; dmg: number }; startedAt: number };
+}
+
+// ===== Modo historia =====
+
+export interface StoryState {
+  chapter: string;
+  /** Escena actual y línea de diálogo dentro de ella. */
+  node: string;
+  line: number;
+  /** «historia» = combates más suaves. */
+  diff: 'normal' | 'historia';
+  /** Sincronización con el Sistema (%). Sube al actuar en frío, baja al proteger a los tuyos. */
+  sync: number;
+  trust: Record<string, number>;
+  flags: Record<string, number>;
+  /** Puntos de atributo sin repartir. */
+  points: number;
+  /** Fondo de la escena. */
+  bg?: string;
+  /** Temas de un descanso ya hablados. */
+  seen: string[];
+  /** Derrotas en el combate actual y en el capítulo. */
+  tries: number;
+  losses: number;
+  /** El jugador antes del combate en curso: se restaura si pierde. */
+  check?: Player;
+  /** Debilidades descubiertas (no salen de la historia). */
+  weak: Record<string, AffinityId[]>;
+  done?: boolean;
+}
+
+/** Cómo acabó un capítulo: punto de partida del siguiente. */
+export interface StoryEnd {
+  player: Player;
+  story: StoryState;
+}
+
+/** Hueco de guardado del modo historia. */
+export interface StorySave {
+  run: RunState | null;
+  ends: Record<string, StoryEnd>;
 }
 
 export interface Contract {

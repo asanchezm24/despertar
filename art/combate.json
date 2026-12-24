@@ -567,5 +567,103 @@
     "from": "insecto_plaga",
     "recipe": "shadow",
     "scale": 0.8
+  },
+  "h_pol": {
+    "sheet": "h_pol.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1.0
+  },
+  "h_soberano": {
+    "sheet": "h_soberano.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.5
+  },
+  "h_sabueso": {
+    "sheet": "h_sabueso.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1
+  },
+  "h_segador": {
+    "sheet": "h_segador.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1
+  },
+  "h_acechador": {
+    "sheet": "h_acechador.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1
+  },
+  "h_rastreador": {
+    "sheet": "h_rastreador.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1
+  },
+  "h_centinela": {
+    "sheet": "h_centinela.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "left",
+    "scale": 1.4
+  },
+  "h_marc": {
+    "sheet": "h_marc.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1
+  },
+  "h_clara": {
+    "sheet": "h_clara.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1
+  },
+  "h_sonia": {
+    "sheet": "h_sonia.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1
+  },
+  "h_laurent": {
+    "sheet": "h_laurent.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1
+  },
+  "h_flaco": {
+    "sheet": "h_flaco.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1
+  },
+  "h_armario": {
+    "sheet": "h_armario.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1
+  },
+  "h_nuria": {
+    "sheet": "h_nuria.jpeg",
+    "pitch": 3.4,
+    "gap": 2,
+    "faces": "right",
+    "scale": 1
   }
 }

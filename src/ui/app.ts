@@ -4,7 +4,8 @@
 import { Game } from '../core/game';
 import { bestWeekly, normalizeMeta } from '../core/meta';
 import { parseCode, peek, read, SAVE_KEY, StaleSaveError, write } from '../core/save';
-import type { Meta, RunState } from '../core/types';
+import { CHAPTERS, newStory, openStory, type Hero } from '../story/engine';
+import type { Meta, RunState, StoryEnd, StoryState } from '../core/types';
 import { setSoundEnabled, sfx, unlockAudio } from './audio';
 import { haptic, setHapticsEnabled } from './haptics';
 import { titleScreen } from './screens/title';
@@ -18,9 +19,10 @@ import { inventoryScreen } from './screens/inventory';
 import { sheetScreen } from './screens/sheet';
 import { merchantScreen, shopScreen, smithScreen } from './screens/shops';
 import { codexScreen, historyScreen, settingsScreen } from './screens/codex';
+import { chaptersScreen, storyScreen } from './screens/story';
 import { toast } from './system-window';
 
-export type View = 'title' | 'creation' | 'codex' | 'history' | 'settings' | 'game';
+export type View = 'title' | 'creation' | 'codex' | 'history' | 'settings' | 'story' | 'game';
 export type Overlay = 'inventory' | 'sheet' | 'shop' | 'smith' | 'merchant' | 'codex' | null;
 
 function defaultMetaPlaceholder(): Meta {
@@ -30,7 +32,13 @@ function defaultMetaPlaceholder(): Meta {
 export class App {
   root: HTMLElement;
   meta: Meta;
-  g: Game | null;
+  /** Run del modo normal y partida del modo historia: conviven en el mismo guardado. */
+  private run: Game | null = null;
+  tale: Game | null = null;
+  /** Finales de capítulo ya conseguidos. */
+  ends: Record<string, StoryEnd> = {};
+  /** ¿Se está jugando la historia? (`g` es la partida activa). */
+  story = false;
   view: View = 'title';
   overlay: Overlay = null;
   private lastKey = '';
@@ -38,7 +46,6 @@ export class App {
   constructor(root: HTMLElement) {
     this.root = root;
     this.meta = defaultMetaPlaceholder();
-    this.g = null;
     this.reload();
     // Audio: iOS exige un gesto; se reintenta en cada toque mientras siga suspendido.
     for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(ev, () => unlockAudio(), { passive: true });
@@ -53,11 +60,27 @@ export class App {
     });
   }
 
+  get g(): Game | null {
+    return this.story ? this.tale : this.run;
+  }
+
+  set g(g: Game | null) {
+    if (this.story) this.tale = g;
+    else this.run = g;
+  }
+
+  /** Abre una partida guardada (run o historia). */
+  private wrap(run: RunState | null): Game | null {
+    return !run ? null : run.story ? openStory(run, this.meta) : new Game(run, this.meta);
+  }
+
   /** Carga run + meta desde el guardado (y marca su revisión como la conocida). */
   reload(): void {
     const snap = read();
     this.meta = normalizeMeta(snap.meta);
-    this.g = snap.run ? new Game(snap.run, this.meta) : null;
+    this.run = this.wrap(snap.run);
+    this.tale = this.wrap(snap.story?.run ?? null);
+    this.ends = snap.story?.ends ?? {};
     this.applySettings();
   }
 
@@ -68,7 +91,7 @@ export class App {
 
   /** Guarda el estado actual (p. ej. tras cambiar ajustes). */
   saveMeta(): void {
-    this.persist(() => write(this.g && this.g.run.phase !== 'ended' ? this.g.run : null, this.meta));
+    this.persist(() => write(this.run && this.run.run.phase !== 'ended' ? this.run.run : null, this.meta));
   }
 
   /**
@@ -88,7 +111,7 @@ export class App {
       } else {
         if (before) {
           this.meta = before.meta;
-          this.g = before.run ? new Game(before.run, this.meta) : null;
+          this.g = this.wrap(before.run);
         }
         toast('No se ha podido guardar: la acción se ha deshecho.');
       }
@@ -109,7 +132,7 @@ export class App {
       // Error de lógica: se vuelve al estado anterior sin guardar nada.
       console.error(err);
       this.meta = before.meta;
-      this.g = new Game(before.run, this.meta);
+      this.g = this.wrap(before.run);
       toast('Error del sistema: la acción se ha deshecho.');
       sfx.error();
       this.render();
@@ -120,6 +143,7 @@ export class App {
   }
 
   go(view: View): void {
+    this.story = false;
     this.view = view;
     this.overlay = null;
     sfx.click();
@@ -150,6 +174,35 @@ export class App {
     }
     this.overlay = null;
     this.render();
+  }
+
+  /** Continúa la partida del modo historia. */
+  enterStory(): void {
+    // Se vuelve a abrir para que tome los ajustes actuales del perfil.
+    this.tale = this.wrap(this.tale?.run ?? null);
+    if (!this.tale) return;
+    this.story = true;
+    this.view = 'game';
+    this.overlay = null;
+    this.render();
+  }
+
+  /** Empieza (o repite) un capítulo. La run del modo normal no se toca. */
+  startStory(chapter: string, diff: StoryState['diff'], hero?: Hero): void {
+    const after = CHAPTERS.find((c) => c.id === chapter)?.after;
+    const g = newStory(chapter, diff, this.meta, { hero, from: after ? this.ends[after] : undefined });
+    if (this.persist(() => g.commit())) {
+      this.tale = g;
+      this.enterStory();
+    } else {
+      this.render();
+    }
+  }
+
+  /** Vuelve a la lista de capítulos (la partida queda guardada). */
+  leaveStory(): void {
+    this.ends = peek().story?.ends ?? this.ends;
+    this.go('story');
   }
 
   /** Vuelve al título tras una run terminada. */
@@ -192,17 +245,18 @@ export class App {
     const meta = normalizeMeta(snap.meta);
     // Una copia antigua no puede rebajar el récord semanal del perfil.
     meta.weekly = bestWeekly(this.meta.weekly, meta.weekly);
-    if (snap.run) new Game(structuredClone(snap.run), meta); // lanza si no se puede abrir
+    for (const r of [snap.run, snap.story?.run]) if (r) (r.story ? openStory(structuredClone(r), meta) : new Game(structuredClone(r), meta)); // lanza si no se puede abrir
     read(); // adopta la revisión actual: importar es una sustitución explícita
-    if (!this.persist(() => write(snap.run, meta))) return false;
+    if (!this.persist(() => write(snap.run, meta, snap.story))) return false;
     this.reload();
     return true;
   }
 
   wipe(): void {
     this.meta = normalizeMeta(null);
-    this.g = null;
-    this.persist(() => write(null, this.meta));
+    this.run = this.tale = null;
+    this.ends = {};
+    this.persist(() => write(null, this.meta, null));
     this.applySettings();
   }
 
@@ -229,6 +283,7 @@ export class App {
         case 'creation': return { el: creationScreen(this), key: 'creation' };
         case 'codex': return { el: codexScreen(this), key: 'codex' };
         case 'history': return { el: historyScreen(this), key: 'history' };
+        case 'story': return { el: chaptersScreen(this), key: 'story' };
         case 'settings': return { el: settingsScreen(this), key: 'settings' };
         default: return { el: titleScreen(this), key: 'title' };
       }
@@ -249,6 +304,7 @@ export class App {
         case 'codex': return { el: codexScreen(this), key: 'codex-ov' };
       }
     }
+    if (r.story) return { el: storyScreen(this, g), key: `story-${r.story.node}-${r.story.tries}` };
     if (r.phase === 'dungeon') return { el: dungeonScreen(this, g), key: `dungeon-${r.dungeon?.room}` };
     if (r.phase === 'tower') return { el: towerScreen(this, g), key: `tower-${r.tower?.floor}` };
     return { el: hubScreen(this, g), key: `day-${r.day}` };
