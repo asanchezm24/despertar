@@ -1,6 +1,6 @@
 // Formato de los capítulos: un fichero por capítulo con sus escenas en orden.
 import type { EnemySpec } from '../core/combat';
-import type { Rarity, StatusId, StoryState, Stats } from '../core/types';
+import type { Rank, Rarity, StatusId, StoryState, Stats } from '../core/types';
 import type { CastId } from './cast';
 
 /** Quién habla: un personaje, «sis» (la consola que solo ve Adri) o nadie (narración). */
@@ -29,7 +29,7 @@ export interface Fx {
   /** Pierde el arma equipada. */
   breakWeapon?: boolean;
   /** Recibe y se equipa un objeto con nombre propio. */
-  equip?: { base: string; name: string; level: number; rarity: Rarity; desc?: string };
+  equip?: { base: string; name: string; level: number; rarity: Rarity; bonus?: Partial<Stats>; effect?: string; tag?: string };
   /** Puntos de atributo extra. */
   points?: number;
 }
@@ -71,9 +71,13 @@ export interface Chapter {
   title: string;
   desc: string;
   start: string;
-  /** Capítulo que hay que haber terminado (se parte de cómo acabó). */
+  /** Capítulo anterior: se parte de cómo acabó. Si no se ha jugado, vale `preset`. */
   after?: string;
+  /** Punto de partida cuando no hay final del capítulo anterior. */
+  preset?: Fx & { flags?: string[] };
+  /** Nivel y rango de los compañeros en este capítulo (si cambian respecto al reparto). */
+  crew?: Partial<Record<CastId, { rank?: Rank; level?: number; role?: string }>>;
   nodes: Record<string, StoryNode>;
   /** Resumen de las decisiones en la pantalla final. */
-  recap?: (s: StoryState) => string[];
+  recap: (s: StoryState) => string[];
 }

@@ -1,8 +1,8 @@
 {
   "retratos": {
-    "adri": {}, "pol": {}, "marc": {}, "nuria": {}, "clara": {}, "laurent": {}, "elena": {}, "jaume": {}, "sonia": {}, "david": {},
-    "franceses": { "ids": ["flaco", "armario"] },
-    "familia": { "ids": ["silvia", "francisco", "carla"] }
+    "adri": { "src": "adri.png" }, "pol": {}, "marc": {}, "nuria": {}, "clara": {}, "laurent": {}, "elena": {}, "jaume": {}, "sonia": {}, "david": {},
+    "franceses": { "ids": ["flaco", "armario", "francisco"] },
+    "familia": { "ids": ["silvia", "carla"] }
   },
   "fondos": {
     "f1": { "ids": ["h_calle", "h_cueva", "h_roja", "h_agua"] },

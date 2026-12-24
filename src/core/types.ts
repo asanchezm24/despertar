@@ -199,6 +199,8 @@ export interface Combatant {
   portrait?: string;
   /** Ilustración SVG (arquetipo) para enemigos. */
   art?: string;
+  /** Sprite propio (modo historia), en lugar del que toca por su id. */
+  sprite?: string;
   /** Afinidad elemental (enemigos). */
   element?: AffinityId;
   /** Guardia: se baja golpeando su debilidad; a 0 queda roto. */

@@ -1205,7 +1205,16 @@ button, a, input, select { touch-action: manipulation; }
 .story-fig { position: absolute; right: 8%; bottom: -34%; }
 .story-fig.left { right: auto; left: 8%; }
 .story-fig.left .px-sprite { transform: scaleX(-1); }
+.story-fig.face { right: 2%; bottom: 0; height: 96%; }
+.story-fig.face.left { right: auto; left: 2%; }
+.story-fig.face img { display: block; height: 100%; width: auto; }
+.story-fig.card { bottom: 8%; }
+.story-fig.card .portrait { border: 2px solid rgba(168, 107, 255, 0.6); border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 .story-party { position: absolute; left: 0; right: 0; bottom: 6%; display: flex; justify-content: space-evenly; align-items: flex-end; }
+.story-party.many { left: -6%; right: -6%; justify-content: center; }
+.story-party.many > * { margin: 0 -7px; }
+.story-party.home { bottom: 0; height: 84%; justify-content: center; }
+.story-party.home img { height: 100%; width: auto; margin: 0 -14px; }
 .story-box { flex: 1; min-height: 170px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-soft); cursor: pointer; }
 .story-line { margin: 0; font-size: 18px; line-height: 1.35; }
 .story-line strong { display: block; font-size: 14px; letter-spacing: 0.04em; }

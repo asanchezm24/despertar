@@ -1,9 +1,9 @@
-// Capítulo 1 · El Portal Rojo del Poblenou (prólogo, capítulos 1-3 e interludio de la Biblia).
-// Diálogos escritos para el juego a partir de los resúmenes; los hechos son los de la historia.
+// Capítulo 1 · El Portal Rojo del Poblenou.
+// Diálogos adaptados al juego; los hechos son los de la historia.
 import type { Chapter } from './types';
 
-const hound = (level: number, mul = 1) => ({ def: 'lobo_colmillo', name: 'Sabueso mutado', level, rank: 'D' as const, mul, element: null });
-const reaper = (level: number, mul = 1) => ({ def: 'hormiga', name: 'Segador de Caverna', level, rank: 'D' as const, mul, element: null });
+const hound = (level: number, mul = 1) => ({ def: 'lobo_colmillo', sprite: 'h_sabueso', name: 'Sabueso mutado', level, rank: 'D' as const, mul, element: null });
+const reaper = (level: number, mul = 1) => ({ def: 'hormiga', sprite: 'h_segador', name: 'Segador de Caverna', level, rank: 'D' as const, mul, element: null });
 
 export const CHAPTER_1: Chapter = {
   id: 'cap1',
@@ -11,40 +11,47 @@ export const CHAPTER_1: Chapter = {
   title: 'El Portal Rojo del Poblenou',
   desc: 'Un martes de lluvia, un portal de rango D y cuatrocientos euros. ¿Qué puede salir mal?',
   start: 'lluvia',
+  recap: (s) => [
+    s.flags.clara ? 'Cubriste a Clara: te debe una.' : 'Dejaste a Clara sola y no se le ha olvidado.',
+    s.flags.aviso ? 'Avisaste al grupo: Marc confía en ti.' : 'Callaste lo del núcleo: Laurent sabe que ocultas algo.',
+    s.flags.pol ? 'Pol sabe que te ha pasado algo raro, y no va a presionarte.' : 'Pol sabe que mientes fatal.',
+  ],
   nodes: {
     // ===== 1 · Un portal más =====
     lluvia: {
       t: 'talk', bg: 'h_calle', next: 'grupo',
       lines: [
         { text: 'Barcelona. Martes de diciembre, 19:30. Llueve como si alguien se hubiera dejado un grifo abierto en el Poblenou.' },
-        { text: 'Hace dos horas y media estabas cerrando la jornada delante del portátil. Ahora estás delante de una nave industrial con una daga de la Asociación en el cinturón.' },
-        { who: 'adri', text: 'Cuatrocientos euros por una tarde. Cuatrocientos. Peores clientes he tenido.' },
-        { text: 'El portal gira dentro de la nave, azul y tranquilo. Rango D. Un trámite.' },
+        { text: 'Hace dos horas y media estabas cerrando la jornada delante del portátil. Ahora estás delante de una nave industrial, con dos dagas de la Asociación al cinturón que no cortarían un fuet.' },
+        { who: 'adri', m: 1, text: 'Cuatrocientos euros por una tarde. He tenido clientes que pagan menos y muerden más.' },
+        { text: 'El portal gira dentro de la nave, azul y tranquilo. Un funcionario con chubasquero mira el medidor con cara de querer irse a casa.' },
+        { text: '«Ciento ochenta puntos. Rango D estándar. Líder de incursión, Marc Soler. Tienen cuatro horas antes de que pidamos refuerzos. Entren.»' },
       ],
     },
     grupo: {
       t: 'talk', next: 'entrada',
       lines: [
-        { who: 'marc', text: 'A ver, escuchadme. Soy Marc, llevo la incursión. Yo delante, la sanadora detrás y nadie se hace el héroe. ¿Estamos?' },
-        { who: 'nuria', text: 'Nuria. Curo. Mañana tengo examen a las ocho, así que si podéis sangrar poco, os lo agradezco.' },
+        { text: 'Una mano enorme te cae en el hombro y casi te cambia de baldosa.' },
+        { who: 'marc', m: 1, text: '¡Hombre, el niño de los ordenadores! Pensaba que hoy te habías quedado peleando con una impresora.' },
+        { who: 'adri', m: 1, text: 'Si fuera una impresora vendría con armadura completa, Marc. Eso sí da miedo, no cuatro trasgos con garrotes.' },
+        { who: 'nuria', m: 1, text: 'Yo soy Nuria. Curo. Mañana tengo examen a las ocho, así que si podéis sangrar poquito, os lo agradezco.' },
+        { who: 'adri', m: 1, text: '{yo}. Yo mañana tengo reunión a las nueve, así que si puedo sangrar mucho y pillarme la baja, avísame.' },
         { who: 'clara', text: 'Clara. Arco.' },
-        { text: 'Clara no dice nada más. Parece que ya ha gastado el cupo del día.' },
-        { who: 'adri', text: 'Adri. Asesino, rango E. De día arreglo webs. De noche, por lo visto, tampoco duermo.' },
-        { who: 'pol', text: '¿Webs? ¿Nos han mandado a un teclados?' },
-        { who: 'adri', text: 'Y a ti te han mandado sin planchar. Estamos todos haciendo un esfuerzo.' },
-        { text: 'El de la chaqueta raída suelta una carcajada. Se llama Pol y pega puñetazos para vivir.' },
-        { who: 'laurent', text: '¿Hemos terminado con las presentaciones? Laurent Moreau. Croix d’Argent. Procurad no estorbar.' },
-        { who: 'adri', text: 'Encantador. ¿Viene así de fábrica o es un extra?' },
+        { text: 'No dice nada más. Parece que ya ha gastado el cupo del día.' },
+        { text: 'Un hombre rubio, de abrigo negro impecable, os mira como quien revisa un coche de segunda mano.' },
+        { who: 'laurent', m: 1, text: '¿La Asociación española sigue metiendo rangos E en portales D? Qué valientes. O qué desesperados.' },
+        { who: 'adri', text: 'Las dos cosas. ¿Usted viene con la incursión o a vender el abrigo?' },
+        { who: 'marc', text: 'Se acabó la charla. Yo delante, Nuria y Clara en el centro, y aquí nadie se hace el héroe. ¿Estamos? Pues adentro.' },
       ],
     },
     entrada: {
       t: 'talk', bg: 'h_cueva', next: 'pelea1',
       lines: [
         { text: 'Dentro, el aire sabe a metal. Una galería de roca baja en pendiente, iluminada por cristales incrustados en las paredes.' },
-        { who: 'adri', text: '¿Los cristales de un portal D no son azules?' },
+        { who: 'adri', text: 'Oye, Marc… ¿Los cristales de un portal D no son azules?' },
         { who: 'marc', text: 'Son azules.' },
-        { who: 'adri', text: 'Estos tienen vetas violetas.' },
-        { who: 'marc', text: 'Pues serán bonitos. Atentos, que vienen.' },
+        { who: 'adri', m: 2, text: 'Estos tienen vetas violetas. Y laten.' },
+        { who: 'marc', text: 'Pues serán bonitos. Ojos al frente, que vienen.' },
       ],
     },
     pelea1: {
@@ -58,20 +65,24 @@ export const CHAPTER_1: Chapter = {
     rojo: {
       t: 'talk', bg: 'h_roja', enter: { heal: 0.9 }, next: 'pelea2',
       lines: [
-        { who: 'pol', text: '¿Ya está? He sudado más subiendo del metro.' },
-        { text: 'Entonces las vetas violetas laten. Una vez. Dos. Y la luz de la galería cambia de color.' },
-        { text: 'A vuestra espalda, la salida se tiñe de rojo.' },
-        { who: 'marc', text: 'Portal rojo. ¡Es un portal rojo! ¡En formación, ya!' },
-        { who: 'nuria', text: 'No se abre. Marc, la salida no se abre.' },
-        { text: 'De la oscuridad salen gruñidos. Los sabuesos tienen demasiados dientes y la piel abierta en grietas violetas.' },
-        { who: 'marc', text: '¡Laurent, cierra la izquierda!' },
-        { who: 'laurent', text: 'La izquierda no me interesa.' },
-        { text: 'Laurent da un paso atrás. Solo uno. Y el flanco queda abierto justo delante de ti.' },
+        { text: 'El último trasgo cae. Un tipo de chaqueta granate, al que todavía no habías oído hablar, se sacude los guanteletes.' },
+        { who: 'pol', m: 1, text: '¿Ya está? He sudado más subiendo las escaleras de Urquinaona.' },
+        { text: 'Entonces las vetas violetas laten. Una vez. Dos. Y la luz de la galería cambia de color. A vuestra espalda, la salida se tiñe de rojo.' },
+        { who: 'laurent', m: 2, text: 'Merde… Esto no es un D.' },
+        { who: 'marc', m: 2, text: '¡Portal rojo! ¡Formación cerrada! ¡Nuria, detrás de mí! ¡{yo}, flanco izquierdo, y no te separes ni un metro!' },
+        { who: 'nuria', m: 2, text: 'No se abre. ¡Marc, la salida no se abre!' },
+        { text: 'De la oscuridad salen sabuesos con demasiados dientes y cables de luz violeta asomando por el lomo.' },
+        { who: 'pol', m: 1, text: '¡Eh, teclados! ¿Vas a quedarte mirando cómo me llevo todo el mérito o piensas sacar los cuchillos?' },
+        { who: 'adri', m: 1, text: 'Estaba dejando que te lucieras, campeón. Alguien tiene que hacer de saco si Marc se cansa.' },
+        { who: 'pol', m: 1, text: '¡Qué cabrón! ¡Pol! Me llamo Pol, por si te mueres antes de que te invite a una birra.' },
+        { who: 'adri', m: 1, text: '{yo}. Y si te mueres tú, me quedo tus guanteletes.' },
+        { text: 'A tu izquierda, el francés da un paso atrás. Solo uno. Y el flanco queda abierto justo delante de ti.' },
+        { who: 'laurent', m: 1, text: 'Tu es sur le chemin, rang E.' },
       ],
     },
     pelea2: {
       t: 'fight', title: 'El flanco abierto', next: 'caida', hesitate: 0.35, cut: 3,
-      tip: 'Son más fuertes que tú y Adri aún no tiene callo: a veces se queda pensando y pierde el turno. Aguanta como puedas.',
+      tip: 'Son más fuertes que tú y aún no tienes callo: a veces te quedarás pensando y perderás el turno. Aguanta como puedas.',
       allies: () => ['clara'],
       enemies: () => [hound(6, 3), hound(6, 3)],
     },
@@ -82,10 +93,11 @@ export const CHAPTER_1: Chapter = {
         { text: 'El sabueso elige por ti.' },
         { text: 'El golpe te abre el costado y te lanza contra un cristal enorme. Se parte. Detrás no hay roca: hay una grieta negra, llena de filamentos que se mueven.' },
         { text: 'Tu sangre los toca.' },
-        { who: 'sis', text: '[ERROR EN TIEMPO DE EJECUCIÓN]' },
-        { who: 'sis', text: '[RECIPIENTE COMPATIBLE LOCALIZADO]' },
-        { who: 'sis', text: '[INSTALANDO… 12 %… 57 %… 100 %]' },
-        { who: 'adri', text: '¿Me estoy muriendo y me sale una consola?' },
+        { who: 'sis', text: '[CONEXIÓN EXTERIOR DETECTADA]' },
+        { who: 'sis', text: '[COMPATIBILIDAD NEURAL: 94,2 %]\n[INSTALANDO… 12 %… 57 %… 100 %]' },
+        { who: 'adri', m: 2, text: 'No me jodas. ¿Me estoy muriendo y me sale una consola?' },
+        { who: 'sis', text: '[SISTEMA VINCULADO. MISIÓN DE EMERGENCIA: SOBREVIVE]\n[¿EJECUTAR? S/N]' },
+        { who: 'adri', m: 2, text: 'Ejecuta, joder.' },
       ],
     },
 
@@ -94,11 +106,10 @@ export const CHAPTER_1: Chapter = {
       t: 'talk',
       enter: { level: 2, stats: { fue: 11, agi: 16, vit: 10, int: 14, per: 15 }, learn: ['h_sobrecarga'], sync: 1.4, heal: 0.7 }, next: 'pelea3',
       lines: [
-        { who: 'sis', text: '[BIENVENIDO, USUARIO. NIVEL 2]' },
-        { who: 'sis', text: '[HABILIDAD DESBLOQUEADA: SOBRECARGA NEURONAL]' },
+        { who: 'sis', text: '[NIVEL 2]\n[HABILIDAD DESBLOQUEADA: SOBRECARGA NEURONAL]' },
         { text: 'El mundo se frena. Ves caer una gota de agua. Ves tensarse los músculos del sabueso antes de que salte.' },
         { text: 'Y por primera vez en toda la noche, no hay ocho opciones. Hay una.' },
-        { who: 'adri', text: 'Vale. Esto sí lo sé leer.' },
+        { who: 'adri', m: 1, text: 'Vale. Esto sí lo sé leer.' },
       ],
     },
     pelea3: {
@@ -112,15 +123,17 @@ export const CHAPTER_1: Chapter = {
     nuria: {
       t: 'talk', enter: { heal: 1 }, next: 'puntos',
       lines: [
-        { text: 'El sabueso cae. Al fondo, Marc remata al último a golpe de escudo. Nadie ha visto bien lo que has hecho. Casi nadie.' },
-        { who: 'nuria', text: 'Quieto. Que te estés quieto. Tenías el costado abierto… ¿Cómo que «tenías»?' },
-        { who: 'adri', text: 'Buenos genes. Mi madre hace mucho pollo al horno.' },
-        { who: 'nuria', text: 'Ya. Pues dale las gracias a tu madre y no te muevas.' },
-        { who: 'marc', text: 'Salida sellada. Y el reloj va loco: por cada minuto de fuera, aquí pasan veinticuatro. Nadie va a venir a tiempo.' },
-        { text: 'Mientras Nuria trabaja, la consola sigue ahí. Letras violetas y ámbar que solo ves tú.' },
-        { who: 'sis', text: '[USUARIO ESTÁNDAR. PERMISOS: RESTRINGIDOS]' },
-        { who: 'sis', text: '[SINCRONIZACIÓN DE RECIPIENTE: 1,4 %]' },
-        { who: 'adri', text: '«Recipiente». Qué palabra más tranquilizadora.' },
+        { text: 'El sabueso cae. Al fondo, Marc remata al último a golpe de escudo. Cuando se hace el silencio, todos te están mirando a ti.' },
+        { who: 'pol', text: 'Vale, teclados… Me parece a mí que la Asociación se ha equivocado un poquito con tu placa de rango E.' },
+        { who: 'nuria', m: 2, text: 'No te muevas. Ese bicho te ha abierto el costado y… Espera. ¿Te has tomado una poción sin que te viera?' },
+        { who: 'adri', m: 1, text: 'Qué va. El estrés de los lunes en la oficina, que me ha hecho inmune al dolor.' },
+        { who: 'laurent', m: 1, text: 'Un doble despertar en mitad de un portal rojo. Qué oportuno. Laurent, del gremio Croix d’Argent, de Lyon. Si salimos vivos, pásate por nuestra sede: la Asociación paga una miseria por los talentos… peculiares.' },
+        { who: 'adri', text: 'Qué detalle. Justo después de dejarme vendido delante de un perro mutante. ¿Incluís seguro dental o solo puñaladas por la espalda?' },
+        { who: 'pol', m: 2, text: 'Vuelve a abrir el flanco para cubrirte el culo, gabacho, y el próximo gancho no va a ser para un monstruo.' },
+        { who: 'marc', m: 2, text: '¡Basta los dos! Estamos sellados, y por cada minuto de fuera aquí pasan veinticuatro. Nadie va a venir a tiempo. O cae el jefe, o no salimos.' },
+        { text: 'Mientras Nuria termina de vendarte, la consola sigue ahí. Letras violetas y ámbar que solo ves tú.' },
+        { who: 'sis', text: '[USUARIO ESTÁNDAR. PERMISOS: RESTRINGIDOS]\n[SINCRONIZACIÓN DE RECIPIENTE: {sync} %]' },
+        { who: 'adri', text: '«Recipiente». Genial. Alguien me ha instalado un troyano en la columna vertebral.' },
       ],
     },
     puntos: {
@@ -134,10 +147,13 @@ export const CHAPTER_1: Chapter = {
       lines: [
         { text: 'La galería desemboca en una caverna inundada. El agua os llega por los tobillos. Al otro lado, algo afila sus guadañas contra la piedra.' },
         { who: 'pol', text: 'Dime que eso son estalactitas.' },
-        { who: 'clara', text: 'Segadores. Tres.' },
+        { who: 'clara', m: 2, text: 'Segadores. Tres.' },
+        { who: 'marc', m: 2, text: '¡Son casi de rango C! ¡Que no nos rodeen!' },
         { text: 'Te hormiguean los dedos. Una chispa salta de tu mano a la daga, y de la daga al agua. El Segador más cercano da un respingo.' },
         { who: 'sis', text: '[AFINIDAD BIOELÉCTRICA: ACTIVA]' },
-        { who: 'adri', text: 'El agua conduce. ¡Que nadie toque el agua! Bueno, que nadie se acerque a la mía.' },
+        { who: 'adri', m: 1, text: '¡Pol! ¡Cuando se queden quietos, pártele la cabeza por la junta del cuello!' },
+        { who: 'pol', m: 2, text: '¡¿Y cómo coño quieres que se queden quietos?!' },
+        { who: 'adri', m: 1, text: '¡Con física básica! ¡Que nadie pise mi charco!' },
         { text: 'Uno de los Segadores se desvía. Va directo a por Clara, que está recargando.' },
       ],
       choices: [
@@ -149,9 +165,10 @@ export const CHAPTER_1: Chapter = {
       t: 'talk', next: 'pelea5',
       lines: [
         { text: 'Llegas antes que la guadaña. Por poco. La hoja te arranca un trozo de manga en vez de la cabeza de Clara.' },
-        { who: 'clara', text: '…Gracias.' },
-        { who: 'adri', text: '¡Dos palabras más y hacemos una conversación!' },
+        { who: 'clara', m: 2, text: '…Gracias.' },
+        { who: 'adri', m: 1, text: '¡Dos palabras más y hacemos una conversación!' },
         { who: 'sis', text: '[ACCIÓN INEFICIENTE. SINCRONIZACIÓN: −0,3 %]' },
+        { who: 'adri', text: 'Pues acostúmbrate.' },
       ],
     },
     atacar: {
@@ -173,12 +190,12 @@ export const CHAPTER_1: Chapter = {
     remate: {
       t: 'talk', enter: { level: 3, heal: 0.8 }, next: 'mision',
       lines: [
-        { text: 'El último Segador se queda rígido, echando humo. Pol le revienta la cabeza de un derechazo y luego se mira el puño.' },
-        { who: 'pol', text: 'Oye, teclados. ¿Qué le has hecho al agua?' },
-        { who: 'adri', text: 'He mirado qué estaba enchufado.' },
-        { who: 'laurent', text: 'Curioso. Hace un rato tu firma de maná era la de un rang E. Ahora no para de cambiar.' },
-        { who: 'adri', text: 'Es la humedad. A mí también se me encrespa.' },
-        { text: 'Laurent no se ríe. Se aparta, pero ya no te quita los ojos de encima.' },
+        { text: 'El último Segador se queda rígido, echando humo. Pol le revienta la cabeza de un derechazo, mira el cadáver y luego te mira a ti.' },
+        { who: 'pol', m: 1, text: '¡Hostia puta! ¡Eso ha sido sucio, cabrón! ¡Me encanta!' },
+        { who: 'adri', m: 1, text: 'He mirado qué estaba enchufado y lo he enchufado más.' },
+        { who: 'laurent', text: 'Maná eléctrico, reflejos de rango C y lectura táctica. No eres un rang E. Y tu firma ni siquiera se estabiliza: está cambiando mientras peleas.' },
+        { who: 'adri', text: '¿Algún problema, inspector? Porque acabo de salvarle el cuello a gente que tú decidiste ignorar.' },
+        { who: 'laurent', m: 1, text: 'Al contrario. Mi gremio sabe cómo esconder… anomalías. Piénsalo.' },
         { who: 'sis', text: '[NIVEL 3]' },
       ],
     },
@@ -187,11 +204,11 @@ export const CHAPTER_1: Chapter = {
       lines: [
         { who: 'sis', text: '[MISIÓN: ABSORBE LA ESENCIA DE LA SONDA ALOJADA EN EL NÚCLEO DEL PORTAL]' },
         { who: 'sis', text: '[SI OTRO DESTRUYE EL NÚCLEO, EL USUARIO MORIRÁ]' },
-        { who: 'sis', text: '[NOTA DEL ADMINISTRADOR: LOS TESTIGOS SON PRESCINDIBLES]' },
+        { who: 'sis', text: '[LOS TESTIGOS PRESCINDIBLES NO REQUIEREN PRESERVACIÓN]' },
         { text: 'Lo lees dos veces. Los testigos. Marc. Nuria. Clara. Pol. Hasta el francés.' },
-        { who: 'adri', text: 'Nadie se queda atrás. ¿Me oyes, administrador? Nadie.' },
+        { who: 'adri', m: 2, text: 'Ni de coña. Aquí no se queda atrás nadie. ¿Me oyes? Nadie.' },
         { who: 'sis', text: '[COMENTARIO REGISTRADO]' },
-        { who: 'marc', text: 'Descansamos un momento y vamos a por el jefe. Chaval, tienes mala cara. ¿Algo que decir?' },
+        { who: 'marc', text: 'Paramos un momento y vamos a por el jefe. Chaval, tienes mala cara. ¿Algo que decir?' },
       ],
       choices: [
         { label: 'Avisar al grupo', hint: 'El núcleo es raro: que nadie lo toque sin pensar', fx: { sync: -0.2, trust: { marc: 1, nuria: 1 }, flag: 'aviso' }, to: 'avisar' },
@@ -201,24 +218,25 @@ export const CHAPTER_1: Chapter = {
     avisar: {
       t: 'talk', next: 'descanso',
       lines: [
-        { who: 'adri', text: 'El núcleo de este sitio no es normal. No sé explicarlo, pero dejadme acercarme a mí primero.' },
+        { who: 'adri', text: 'El núcleo de este sitio no es normal. No sé explicarlo, pero dejad que me acerque yo primero.' },
         { who: 'marc', text: 'Un rango E que pide ir primero. O eres idiota o sabes algo.' },
-        { who: 'adri', text: 'Se puede ser las dos cosas.' },
-        { who: 'marc', text: '…Vale. Entramos cerrados, con los escudos arriba. Y tú no te separes.' },
+        { who: 'adri', m: 1, text: 'Se puede ser las dos cosas. Pregunta en mi oficina.' },
+        { who: 'marc', m: 1, text: '…Vale. Entramos cerrados y con los escudos arriba. Y tú no te separes de mí.' },
       ],
     },
     callar: {
       t: 'talk', next: 'descanso',
       lines: [
-        { who: 'adri', text: 'Nada. Cansancio. Llevo desde las ocho sentado y ahora esto.' },
+        { who: 'adri', m: 1, text: 'Nada, cansancio. Llevo desde las ocho sentado y ahora esto.' },
         { who: 'marc', text: 'Pues respira. Te quiero entero ahí dentro.' },
-        { text: 'Marc se lo traga. Laurent, apoyado en la pared, sonríe un poco. Él no.' },
+        { who: 'laurent', m: 1, text: 'Sí. Respira.' },
+        { text: 'Marc se lo ha tragado. Laurent no.' },
       ],
     },
 
     // ===== 7 · Latencia =====
     descanso: {
-      t: 'rest', bg: 'h_roja', enter: { heal: 1 }, next: 'puerta', nextLabel: 'Ir a por el jefe',
+      t: 'rest', bg: 'h_roja', enter: { heal: 1 }, party: ['pol', 'nuria', 'clara'], next: 'puerta', nextLabel: 'Ir a por el jefe',
       text: 'Un hueco seco entre las rocas. Marc hace guardia. Hay tiempo para poco, pero hay tiempo.',
       topics: [
         { label: 'Hablar con Pol', hint: 'Se ha sentado a tu lado sin pedir permiso', to: 'pol' },
@@ -230,11 +248,14 @@ export const CHAPTER_1: Chapter = {
     pol: {
       t: 'talk',
       lines: [
-        { who: 'pol', text: 'Yo estaba en un gremio, ¿sabes? De los medianos. Me ponían delante para que los monstruos se cansaran conmigo.' },
-        { who: 'pol', text: 'Un día el jefe dejó tirado a un sanador. Le partí la nariz. Al jefe, no al sanador.' },
-        { who: 'adri', text: 'Menos mal que lo aclaras.' },
-        { who: 'pol', text: 'Y ahora no me contrata ni Dios en media Cataluña. Así que aquí estoy, con un francés y un teclados.' },
-        { who: 'pol', text: 'Tú antes no te movías así. Al principio dabas pena, con cariño. ¿Qué te ha pasado?' },
+        { who: 'pol', text: 'Bebe, teclados. Estás más pálido que un vampiro en el metro.' },
+        { who: 'adri', m: 1, text: 'Gracias. ¿Y tu brazo? Ese bicho casi te deja comiendo sopa con pajita.' },
+        { who: 'pol', text: 'Un rasguño. Lo que me jode son los guanteletes: tres meses de incursiones en Tarragona me costaron.' },
+        { who: 'pol', text: 'Hace un año estuve en un gremio mediano de aquí. Me prometieron equipo, entrenadores y futuro. ¿Sabes para qué me usaban? De escudo de carne.' },
+        { who: 'pol', m: 2, text: 'Un día el jefe de incursión dejó tirado a un sanador para salvar el botín. Le partí la nariz. Al jefe, no al sanador.' },
+        { who: 'adri', m: 1, text: 'Menos mal que lo aclaras.' },
+        { who: 'pol', text: 'Y ahora no me contrata ni Dios. El gabacho ese es el mismo tipo de buitre, pero con mejor colonia.' },
+        { who: 'pol', text: 'Oye. Tú al principio dabas pena, con cariño. ¿Qué te ha pasado?' },
       ],
       choices: [
         { label: 'Insinuar la verdad', hint: '«Me ha pasado algo raro y todavía no sé qué es»', fx: { sync: -0.3, trust: { pol: 2 }, flag: 'pol' }, to: 'pol_verdad' },
@@ -244,28 +265,32 @@ export const CHAPTER_1: Chapter = {
     pol_verdad: {
       t: 'talk', next: 'descanso_b',
       lines: [
-        { who: 'adri', text: 'Me ha pasado algo raro. Cuando sepa explicarlo sin parecer un loco, serás el primero.' },
+        { who: 'adri', text: 'Cuando me estampé contra aquel cristal, algo cambió. No sé qué es. Cuando sepa explicarlo sin parecer un loco, serás el primero.' },
         { who: 'pol', text: '…Vale.' },
         { who: 'adri', text: '¿Vale y ya está?' },
-        { who: 'pol', text: 'Has ido a por esos bichos cuando podías haberte escondido. Lo demás, cuando quieras. Pero salimos los dos de aquí.' },
-        { who: 'adri', text: 'Los dos. Y las birras las pagas tú.' },
+        { who: 'pol', m: 1, text: 'Mientras no te conviertas en uno de ellos y me cubras cuando me lance a lo loco, por mí como si escupes rayos por las orejas.' },
+        { who: 'adri', m: 1, text: 'Trato hecho. Aunque lo de lanzarte a lo loco podríamos ir reduciéndolo, que Nuria no da abasto.' },
+        { who: 'pol', m: 1, text: 'Ni de coña. Y las birras las pagas tú.' },
       ],
     },
     pol_humor: {
       t: 'talk', next: 'descanso_b',
       lines: [
-        { who: 'adri', text: 'Tres cafés y miedo a morir. Es una combinación infravalorada.' },
-        { who: 'pol', text: 'Ja. Vale, no me lo cuentes. Pero mientes fatal, teclados.' },
-        { who: 'pol', text: 'Salimos los dos de aquí y me invitas a una birra. Trato hecho.' },
+        { who: 'adri', m: 1, text: 'Tres cafés y miedo a morir. Es una combinación infravalorada.' },
+        { who: 'pol', m: 1, text: 'Ja. Vale, no me lo cuentes. Pero mientes fatal, teclados.' },
+        { who: 'pol', text: 'Hoy has salvado a la enfermera, así que te debo una. Salimos los dos de aquí y me invitas a una birra.' },
+        { who: 'adri', m: 1, text: '¿Me la debes tú y la pago yo?' },
+        { who: 'pol', m: 1, text: 'Exacto. Lo has pillado a la primera.' },
       ],
     },
     nuria2: {
       t: 'talk', next: 'descanso_b',
       lines: [
         { who: 'nuria', text: 'Estudio enfermería por las mañanas. La magia cierra heridas, pero no te dice qué hay debajo.' },
-        { who: 'nuria', text: 'Y debajo de la tuya no había nada, Adri. Ni cicatriz. Eso no lo he hecho yo.' },
+        { who: 'nuria', m: 2, text: 'Y debajo de la tuya no había nada, {yo}. Ni cicatriz. Eso no lo he hecho yo.' },
         { who: 'adri', text: '¿Vas a decírselo a alguien?' },
-        { who: 'nuria', text: 'Mañana tengo examen. No me da la vida para informes.' },
+        { who: 'nuria', m: 1, text: 'Mañana tengo examen. No me da la vida para informes.' },
+        { who: 'adri', m: 1, text: 'Si salimos de esta, te hago yo los esquemas. En colores.' },
       ],
     },
     clara2: {
@@ -283,19 +308,20 @@ export const CHAPTER_1: Chapter = {
     consola: {
       t: 'talk', next: 'descanso_b',
       lines: [
-        { who: 'adri', text: 'A ver qué eres. «help».' },
-        { who: 'sis', text: '> help\n[COMANDO NO DISPONIBLE PARA SU PERFIL]' },
-        { who: 'adri', text: '«sudo».' },
+        { who: 'adri', text: 'A ver qué eres. «status --verbose».' },
+        { who: 'sis', text: '> status --verbose\n[COMANDO NO DISPONIBLE PARA SU PERFIL]' },
+        { who: 'adri', m: 1, text: '«sudo».' },
         { who: 'sis', text: '> sudo\n[ACCESO DENEGADO. EL INCIDENTE SERÁ REGISTRADO]' },
-        { who: 'adri', text: 'Ese mensaje lo conozco. Una más: «ping».' },
+        { who: 'adri', m: 1, text: 'Ese mensaje me lo sé. Una más: «ping».' },
         { who: 'sis', text: '> ping administrador\n[RESPUESTA EN 412 MS]' },
         { text: 'Cuatrocientos doce milisegundos. Lo pruebas tres veces. Siempre igual.' },
-        { who: 'adri', text: 'Tienes latencia. Estás lejos, y todo lo que ves de mí lo ves tarde.' },
-        { text: 'Casi medio segundo en el que nadie te vigila. No es mucho. Para alguien rápido, es una puerta.' },
+        { who: 'adri', m: 1, text: 'Tienes latencia. Estás lejísimos, y todo lo que ves de mí lo ves tarde.' },
+        { who: 'pol', text: '¿Se puede saber por qué le sonríes a la nada? Me estás dando casi tanto mal rollo como el francés.' },
+        { who: 'adri', m: 1, text: 'Estaba comprobando si me funciona todavía la cabeza.' },
       ],
     },
     descanso_b: {
-      t: 'rest', bg: 'h_roja', next: 'puerta', nextLabel: 'Ir a por el jefe',
+      t: 'rest', bg: 'h_roja', party: ['pol', 'nuria', 'clara'], next: 'puerta', nextLabel: 'Ir a por el jefe',
       text: 'Marc sigue de guardia. Cuando estés listo, se levanta el campamento.',
       topics: [
         { label: 'Hablar con Pol', hint: 'Se ha sentado a tu lado sin pedir permiso', to: 'pol' },
@@ -311,28 +337,31 @@ export const CHAPTER_1: Chapter = {
       lines: [
         { text: 'La sala del jefe parece una fundición abandonada. En el centro, de rodillas, hay una armadura de cuatro metros. En el pecho le late un cristal violeta.' },
         { text: 'La armadura levanta la cabeza.' },
-        { who: 'marc', text: '¡Centinela de Hierro! ¡Cerrad filas!' },
-        { if: (s) => !!s.flags.aviso, who: 'marc', text: '¡Escudos arriba, como hemos dicho! ¡Y dejad que el chaval se acerque!' },
-        { text: 'Tu daga rebota. La de la Asociación, la barata: se ha doblado como un tenedor.' },
+        { who: 'marc', m: 2, text: '¡Centinela de Hierro! ¡Nuria, Clara, pegadas a la pared! ¡Pol, derecha! ¡Laurent, flanquea!' },
+        { if: (s) => !!s.flags.aviso, who: 'marc', m: 2, text: '¡Escudos arriba, como hemos dicho! ¡Y dejad que el chaval se acerque!' },
+        { who: 'pol', m: 2, text: '¡Le he dado de lleno y ese cabrón se cura solo!' },
+        { who: 'laurent', text: 'El cristal es su batería. Si lo rompo, el gólem caerá. Entretenlo, Tanque.' },
+        { text: 'Si lo rompe, tú caes con él. Y entonces lo ves: bajo el metal corren líneas de luz, de nodo a nodo, como el cableado de un edificio viejo.' },
         { who: 'sis', text: '[HABILIDAD DESBLOQUEADA: LECTURA DE FLUJO]' },
-        { text: 'Y entonces lo ves. Bajo el metal corren líneas de luz, de nodo a nodo, como el cableado de un edificio viejo.' },
-        { who: 'adri', text: '¡Pol! Eso no es un monstruo. Es un aparato. ¡Y lo voy a desenchufar!' },
+        { who: 'adri', m: 2, text: '¡Marc, aguanta! ¡Pol, prepárate para reventarle el pecho cuando se apague!' },
+        { who: 'pol', m: 2, text: '¡¿Y tú qué coño vas a hacer?!' },
+        { who: 'adri', m: 1, text: '¡Desenchufarlo!' },
       ],
     },
     jefe: {
       t: 'fight', title: 'Centinela de Hierro', next: 'desenchufado',
       tip: 'Golpea sus nodos con «Lectura de Flujo» hasta romperle la guardia. Cuando cargue «Pulso de fundición», rómpesela o defiéndete.',
       allies: () => ['marc', 'pol'],
-      enemies: () => [{ def: 'jefe_caballero', name: 'Centinela de Hierro', level: 8, rank: 'D', mul: 1.2, boss: true, story: true, element: null, kit: 'centinela' }],
+      enemies: () => [{ def: 'jefe_caballero', sprite: 'h_centinela', name: 'Centinela de Hierro', level: 8, rank: 'D', mul: 1.2, boss: true, story: true, element: null, kit: 'centinela' }],
       shield: (s) => (s.flags.aviso ? 0.25 : 0),
     },
     desenchufado: {
       t: 'talk', enter: { heal: 0.6, breakWeapon: true }, next: 'cristal',
       lines: [
-        { text: 'Hundes lo que queda de la daga en el último nodo. La hoja se funde. Las líneas de luz se apagan una a una, como un barrio entero quedándose sin corriente.' },
-        { who: 'adri', text: '¡Ahora, Pol!' },
-        { text: 'Pol ya está en el aire. El puñetazo hunde el casco del Centinela hasta los hombros.' },
-        { who: 'pol', text: '¡Y a dormir!' },
+        { text: 'Hundes una de las dagas en el último nodo y sueltas todo el maná que te queda. La hoja se funde. Las líneas de luz se apagan una a una, como un barrio entero quedándose sin corriente.' },
+        { who: 'adri', m: 2, text: '¡POL, AHORA!' },
+        { text: 'Pol ya está en el aire. El puñetazo hunde el pecho del Centinela hasta la espalda.' },
+        { who: 'pol', m: 1, text: '¡Y a dormir!' },
       ],
     },
 
@@ -341,11 +370,12 @@ export const CHAPTER_1: Chapter = {
       t: 'talk',
       lines: [
         { text: 'El pecho de la armadura se abre. El cristal violeta flota en medio de la sala, latiendo al mismo ritmo que tu pulso.' },
-        { who: 'laurent', text: 'Ese núcleo es de Croix d’Argent. Apártate, rang E.' },
-        { text: 'Laurent desenvaina. No apunta al Centinela. Si parte el cristal, tú caes con él.' },
+        { text: 'Una sombra negra te adelanta. Laurent ya ha desenvainado, y no apunta al Centinela.' },
+        { who: 'adri', m: 2, text: '¡Quieto, gabacho!' },
         { if: (s) => !!s.flags.sospecha, who: 'laurent', text: 'Antes has mentido. No sé en qué, pero lo averiguaré cuando esté roto.' },
-        { if: (s) => !!s.flags.aviso, who: 'marc', text: '¡Moreau! ¡Hemos dicho que el chaval primero!' },
-        { text: 'Es más fuerte que tú. Es más rápido que tú. Pero tú ves por dónde va a pasar la hoja.' },
+        { if: (s) => !!s.flags.aviso, who: 'marc', m: 2, text: '¡Laurent! ¡Hemos dicho que el chaval primero!' },
+        { who: 'laurent', m: 2, text: '¡Si no rompemos el núcleo, el portal no se abrirá! ¡Apártate, rang E!' },
+        { text: 'Es más fuerte que tú. Es más rápido que tú. Te queda una daga, y ves por dónde va a pasar su hoja.' },
       ],
       choices: [
         { label: 'Desviar su espada', hint: 'Solo lo justo para llegar al cristal', to: 'absorber' },
@@ -356,12 +386,12 @@ export const CHAPTER_1: Chapter = {
       t: 'talk', enter: { level: 5, sync: 6.8, learn: ['h_conduccion'], heal: 1 }, next: 'discrepancia',
       lines: [
         { if: (s) => !!s.flags.latencia, text: 'Cuatrocientos doce milisegundos. Te mueves dentro de ese hueco, donde ni el Sistema ni Laurent te esperan.' },
-        { text: 'Tocas el filo con la palma y la corriente sube por el acero. A Laurent se le abre la mano un instante. Le basta con eso para fallar.' },
+        { text: 'Lanzas tu última daga. No a él: a su espada. La hoja se desvía un palmo, y un palmo basta.' },
         { text: 'Cierras los dedos alrededor del cristal.' },
-        { who: 'sis', text: '[ESENCIA DE LA SONDA ABSORBIDA]' },
+        { who: 'sis', text: '[ESENCIA DE LA SONDA ABSORBIDA]\n[SINCRONIZACIÓN: {sync} %]' },
         { who: 'sis', text: '[NIVEL 5. HABILIDAD DESBLOQUEADA: CONDUCCIÓN FORZADA]' },
-        { who: 'laurent', text: '…Has desviado mi espada.' },
-        { who: 'adri', text: 'Se te resbalaría. Con esta humedad.' },
+        { who: 'pol', m: 1, text: 'Tío… Te acabas de cargar un bicho de rango C con dos cuchillos del chino. Si vuelves a decirme que eres rango E, te meto una hostia yo mismo.' },
+        { who: 'adri', m: 1, text: 'Me debes unas birras, Pol. Y unas dagas nuevas.' },
       ],
     },
     discrepancia: {
@@ -369,7 +399,10 @@ export const CHAPTER_1: Chapter = {
       lines: [
         { who: 'sis', text: '[NOTA DEL ADMINISTRADOR: DISCREPANCIA DETECTADA]' },
         { who: 'sis', text: '[TESTIGOS PREVISTOS CON VIDA: 0. TESTIGOS CON VIDA: 5]' },
-        { who: 'adri', text: 'Apúntatelo bien, que lo vas a ver más veces.' },
+        { who: 'adri', m: 1, text: 'Apúntatelo bien, que lo vas a ver más veces.' },
+        { who: 'laurent', text: 'Has absorbido un núcleo con las manos desnudas. Eso no es un doble despertar. Es algo que no existe en ningún registro.' },
+        { who: 'adri', text: '¿Ah, sí? Pues qué pena que no lleves cámara, porque nadie te lo va a creer.' },
+        { who: 'laurent', m: 1, text: 'No necesito que me crean en España. Solo que me escuchen en Lyon. Nos veremos muy pronto, rang E.' },
       ],
     },
 
@@ -378,13 +411,12 @@ export const CHAPTER_1: Chapter = {
       t: 'talk', bg: 'h_calle', next: 'fin',
       lines: [
         { text: 'El portal os escupe a la lluvia del Poblenou. Nunca te había gustado tanto mojarte.' },
-        { who: 'nuria', text: 'Estamos todos. Estamos todos. ¿Alguien sabe qué hora es? Que tengo examen.' },
-        { if: (s) => !!s.flags.clara, who: 'clara', text: 'Adri. Te debo una.' },
-        { who: 'laurent', text: 'Un rang E que cambia de firma y para mi espada con la mano. Nos veremos muy pronto.' },
-        { who: 'pol', text: 'Qué ganas de partirle la nariz. ¿Tengo un problema con las narices?' },
-        { who: 'adri', text: 'Un poco sí.' },
+        { who: 'nuria', m: 1, text: 'Estamos todos. ¡Estamos todos! ¿Alguien sabe qué hora es? Que tengo examen.' },
+        { if: (s) => !!s.flags.clara, who: 'clara', m: 1, text: '{yo}. Te debo una.' },
+        { who: 'pol', text: 'Qué asco de tío, el francés. ¿De verdad crees que irá con el cuento a su gremio?' },
+        { who: 'adri', m: 1, text: 'Seguro. Pero mañana a las nueve tengo reunión de equipo y todavía no he arreglado el error en producción. Los problemas, por orden.' },
         { text: 'Unos faros barren la calle. Dos furgonetas negras cortan la salida. Baja una mujer con gabardina, coleta tirante y cara de llevar tres días sin dormir.' },
-        { who: 'elena', text: 'División de Vigilancia. Inspectora Morales. Que nadie se mueva.' },
+        { who: 'elena', m: 2, text: 'Inspectora Morales, División de Vigilancia. Que nadie se mueva.' },
         { text: 'Mira a Marc. A Nuria. A Pol. Y cuando llega a ti, se detiene.' },
         { who: 'elena', text: 'Un portal rojo, seis entradas y seis salidas. Eso no pasa nunca. ¿Quién me lo explica?' },
       ],

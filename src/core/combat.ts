@@ -45,6 +45,8 @@ export interface EnemySpec {
   kit?: string;
   /** Jefe de historia: más vida y aguante (nunca cae de un golpe). */
   story?: boolean;
+  /** Sprite propio (modo historia). */
+  sprite?: string;
 }
 
 /** Curva de vida: a partir del nivel 18 crece más que lineal (rangos B, A y S son otra liga). */
@@ -168,6 +170,7 @@ function buildEnemy(g: Game, spec: EnemySpec, _i: number): Combatant {
     minion: spec.minion,
   };
   if (spec.hunter) c.hunter = spec.hunter;
+  if (spec.sprite) c.sprite = spec.sprite;
   c.speed = c.agi;
   // Guardia: se rompe golpeando su debilidad (o con críticos).
   c.guardMax = bossFlag ? 6 : spec.elite ? 4 : spec.minion ? 2 : 3;
@@ -853,6 +856,7 @@ function hitBase(g: Game, combat: CombatState, attacker: Combatant, target: Comb
     if (el === 'luz' && target.tags.some((t) => HOLY_BANE.includes(t))) em = Math.max(em, 1.6);
     dmg *= em;
     if (target.broken) dmg *= 1.5;
+    else if (target.kit && BOSS_KITS[target.kit]?.ward) dmg *= 1 - BOSS_KITS[target.kit].ward!.cut;
   }
   if (attacker.side === 'enemy' && target.role === 'player') {
     dmg *= elementMulVsPlayer(attacker.element, g.p.primaryAffinity);
@@ -1465,6 +1469,7 @@ function guardHit(g: Game, combat: CombatState, user: Combatant, t: Combatant, s
   let gd = weak || holy ? 1 : crit ? 1 : 0;
   if (skill.tags.includes('romper')) gd += 1;
   if (skill.special === 'nodos') gd += 2;
+  if (skill.special === 'cortocircuito') gd += 1;
   if (user.role === 'player' && hasB(g, 'b_thomas_puno') && gd > 0) gd *= 2;
   if (user.role === 'player') {
     gd += masteryOf(g, skill.id).guard;
@@ -1483,6 +1488,7 @@ function guardHit(g: Game, combat: CombatState, user: Combatant, t: Combatant, s
   if (t.guard === 0) {
     t.broken = 1;
     combat.log.push(`💥 ¡GUARDIA ROTA! ${t.name} pierde su turno y recibe +50 % de daño.`);
+    if (t.kit && BOSS_KITS[t.kit]?.ward) combat.log.push(`🔌 ${BOSS_KITS[t.kit].ward!.off}`);
     if (t.charge) {
       combat.log.push('✖ Interrumpes su ataque cargado.');
       t.charge = undefined;
@@ -1789,6 +1795,7 @@ function enemiesTurn(g: Game, combat: CombatState, list: Combatant[]): void {
       e.broken = 0;
       e.guard = e.guardMax;
       combat.log.push(`${e.name} se recupera de la rotura.`);
+      if (e.kit && BOSS_KITS[e.kit]?.ward) combat.log.push(`🛡 ${BOSS_KITS[e.kit].ward!.on}`);
       consumeControl(e);
       planIntent(g, e);
       continue;

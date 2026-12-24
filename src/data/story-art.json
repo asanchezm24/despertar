@@ -1,7 +1,37 @@
 {
   "faces": {
+    "adri": 3,
     "pol": 3,
-    "laurent": 3
+    "marc": 3,
+    "nuria": 3,
+    "clara": 3,
+    "laurent": 3,
+    "elena": 3,
+    "jaume": 3,
+    "sonia": 3,
+    "david": 3,
+    "flaco": 1,
+    "armario": 1,
+    "francisco": 1,
+    "silvia": 1,
+    "carla": 1
   },
-  "bgs": []
+  "bgs": [
+    "h_calle",
+    "h_cueva",
+    "h_roja",
+    "h_agua",
+    "h_forja",
+    "h_bar",
+    "h_casa",
+    "h_cuarto",
+    "h_taller",
+    "h_callejon",
+    "h_delegacion",
+    "h_metro",
+    "h_garaje",
+    "h_poligono",
+    "h_sal",
+    "h_playa"
+  ]
 }

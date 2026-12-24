@@ -82,20 +82,11 @@ export function creationScreen(app: App): HTMLElement {
   };
 
   if (d.step === 'identity') {
-    const input = h('input', { class: 'text-input', type: 'text', maxlength: 18, placeholder: 'Tu nombre de cazador', value: d.name, autocomplete: 'off' }) as HTMLInputElement;
-    input.addEventListener('input', () => (d.name = input.value));
-    const grid = h('div', { class: 'portrait-grid' });
-    for (let i = 0; i < PORTRAIT_COUNT; i++) {
-      const cell = h('button', { class: `portrait-cell${i === d.portrait ? ' selected' : ''}`, onclick: () => { d.portrait = i; sfx.click(); rerender(); } }, playerPortrait(i, 56));
-      grid.append(cell);
-    }
     return h(
       'main',
       { class: 'screen' },
       systemWindow({ title: 'REGISTRO', lines: ['Registro de nuevo cazador.'], typeSpeed: 0 }),
-      panel('Nombre', input),
-      panel('Retrato', grid),
-      panel('Aspecto del cazador', lookEditor(d.look, rerender)),
+      ...identityPanels(d, rerender),
       h('div', { class: 'row' },
         btn('Volver', back, { variant: 'ghost' }),
         btn('Siguiente', () => { d.step = 'affinity'; sfx.select(); rerender(); }),
@@ -254,6 +245,21 @@ export function creationScreen(app: App): HTMLElement {
       app.newGame(g);
     }),
   );
+}
+
+/** Paneles de nombre, retrato y aspecto (creación de la run y protagonista de la historia). */
+export function identityPanels(d: { name: string; portrait: number; look: HunterLook }, rerender: () => void, first: number[] = []): HTMLElement[] {
+  const input = h('input', { class: 'text-input', type: 'text', maxlength: 18, placeholder: 'Tu nombre de cazador', value: d.name, autocomplete: 'off', 'aria-label': 'Nombre' }) as HTMLInputElement;
+  input.addEventListener('input', () => (d.name = input.value));
+  const cells = [...first, ...Array.from({ length: PORTRAIT_COUNT }, (_, i) => i)].map((i) => h('button', {
+    class: `portrait-cell${i === d.portrait ? ' selected' : ''}`, type: 'button', 'aria-label': `Retrato ${i + 1}`, 'aria-pressed': i === d.portrait ? 'true' : 'false',
+    onclick: () => { d.portrait = i; sfx.click(); rerender(); },
+  }, playerPortrait(i, 56)));
+  return [
+    panel('Nombre', input),
+    panel('Retrato', h('div', { class: 'portrait-grid' }, ...cells)),
+    panel('Aspecto del cazador', lookEditor(d.look, rerender)),
+  ];
 }
 
 /** Editor del sprite: peinado, ropa y colores, con vista previa animada. */

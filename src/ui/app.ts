@@ -4,7 +4,7 @@
 import { Game } from '../core/game';
 import { bestWeekly, normalizeMeta } from '../core/meta';
 import { parseCode, peek, read, SAVE_KEY, StaleSaveError, write } from '../core/save';
-import { newStory, openStory } from '../story/engine';
+import { CHAPTERS, newStory, openStory, type Hero } from '../story/engine';
 import type { Meta, RunState, StoryEnd, StoryState } from '../core/types';
 import { setSoundEnabled, sfx, unlockAudio } from './audio';
 import { haptic, setHapticsEnabled } from './haptics';
@@ -188,8 +188,9 @@ export class App {
   }
 
   /** Empieza (o repite) un capítulo. La run del modo normal no se toca. */
-  startStory(chapter: string, diff: StoryState['diff']): void {
-    const g = newStory(chapter, diff, this.meta);
+  startStory(chapter: string, diff: StoryState['diff'], hero?: Hero): void {
+    const after = CHAPTERS.find((c) => c.id === chapter)?.after;
+    const g = newStory(chapter, diff, this.meta, { hero, from: after ? this.ends[after] : undefined });
     if (this.persist(() => g.commit())) {
       this.tale = g;
       this.enterStory();

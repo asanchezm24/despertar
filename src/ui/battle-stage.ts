@@ -9,6 +9,8 @@ import { SHADOW_SPRITES, gridSvg, DEFAULT_LOOK } from '../data/pixel';
 import { drawnBox, enemyArt, hasDrawn, hunterBox } from '../art/drawn-sprites';
 import { enemySpriteFor } from '../data/pixel-enemies';
 import { THEME_BY_ID } from '../data/themes';
+import { CAST_SPRITES } from '../story/cast';
+import { storyBackground } from '../art/story-art';
 
 export interface StageFx {
   fx: Map<string, string>;
@@ -82,6 +84,9 @@ function poses(idle: Img, atk: Img | null, scale: number): HTMLElement {
 }
 
 function allySprite(g: Game, c: Combatant): HTMLElement {
+  // En la historia cada compañero tiene su propio dibujo.
+  const own = g.run.story && c.role === 'companion' ? CAST_SPRITES[c.name] : undefined;
+  if (own && hasDrawn(own)) return h('div', { class: 'poses' }, drawnBox(own, 'right')!);
   if ((c.role === 'player' || c.role === 'companion') && hasDrawn('cazador')) {
     return h('div', { class: 'poses' }, hunterBox(c.role === 'player' ? g.p.look ?? DEFAULT_LOOK : lookFor(c.name), c.role === 'player' ? g.p.equipment.arma?.baseId : undefined)!);
   }
@@ -100,6 +105,7 @@ function allySprite(g: Game, c: Combatant): HTMLElement {
 }
 
 function enemySprite(c: Combatant): HTMLElement {
+  if (c.sprite && hasDrawn(c.sprite)) return h('div', { class: 'poses' }, drawnBox(c.sprite, 'left')!);
   const art = enemyArt(c.refId);
   if (hasDrawn(art)) return h('div', { class: 'poses' }, drawnBox(art, 'left')!);
   const side = enemySideSprite(c.refId, 'idle');
@@ -118,7 +124,7 @@ export function battleStage(g: Game, c: CombatState, target: string | null, onPi
   const bgKey = g.run.story?.bg ?? (theme && THEME_BY_ID[theme] ? theme : undefined);
   const bg = reuse(`bg|${bgKey}`, () => {
     const el = h('div', { class: 'stage-bg' });
-    el.appendChild(h('img', { src: battleBackgroundPng(bgKey), alt: '', decoding: 'async', draggable: 'false' }));
+    el.appendChild(g.run.story ? storyBackground(bgKey) : h('img', { src: battleBackgroundPng(bgKey), alt: '', decoding: 'async', draggable: 'false' }));
     return el;
   });
   // Con 5 o más enemigos en el combate, los derrotados desaparecen del campo.

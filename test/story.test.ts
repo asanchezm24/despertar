@@ -14,13 +14,14 @@ import { exportCode, peek } from '../src/core/save';
 import { SKILLS } from '../src/data/skills';
 import { TEST_QUESTIONS } from '../src/data/test-questions';
 import { CAST } from '../src/story/cast';
-import { CHAPTERS, advance, beginFight, choose, goTo, leave, newStory, nodeOf, spendPoint, storyOf, visit } from '../src/story/engine';
+import { CHAPTERS, advance, beginFight, choose, goTo, leave, newStory, nodeOf, say, spendPoint, storyOf, visit } from '../src/story/engine';
 import type { Fx } from '../src/story/types';
-import type { StoryState } from '../src/core/types';
+import type { StoryEnd, StoryState } from '../src/core/types';
 import { App } from '../src/ui/app';
 
 const answers = TEST_QUESTIONS.slice(0, 8).map((q) => q.answers[0]);
-const story = (diff: StoryState['diff'] = 'normal', seed = 5) => newStory('cap1', diff, defaultMeta(), seed);
+const story = (diff: StoryState['diff'] = 'normal', seed = 5) => newStory('cap1', diff, defaultMeta(), { seed });
+const second = (diff: StoryState['diff'] = 'normal', seed = 5, from?: StoryEnd) => newStory('cap2', diff, defaultMeta(), { seed, from });
 
 /** Jugador corriente: usa lo que aconseja el texto de ayuda y se cura cuando hace falta. */
 function play(g: Game): void {
@@ -32,7 +33,7 @@ function play(g: Game): void {
       if (!skillUsable(g, 'h_lectura').ok || !g.p.skills.includes('h_lectura')) { playerAct(g, { type: 'defend' }); continue; }
     }
     const buffed = pl.statuses.some((s) => s.id === 'fortalecido');
-    const order = [...(buffed ? [] : ['h_sobrecarga']), 'h_lectura', 'h_bioelectrica', 'a_punalada', 'atacar'];
+    const order = [...(buffed ? [] : ['h_sobrecarga']), 'h_lectura', 'h_conduccion', 'h_paso', 'h_bioelectrica', 'a_punalada', 'atacar'];
     const id = order.find((x) => g.p.skills.includes(x) && skillUsable(g, x).ok)!;
     playerAct(g, { type: 'skill', id, boost: (c.impulse ?? 0) > 0 });
   }
@@ -66,7 +67,7 @@ describe('guion', () => {
   it('todas las escenas existen, se alcanzan y usan personajes y habilidades reales', () => {
     for (const ch of CHAPTERS) {
       const s = (flags: Record<string, number>) => ({ flags } as unknown as StoryState);
-      const variants = [s({}), s({ clara: 1, aviso: 1, sospecha: 1, pol: 1, latencia: 1 })];
+      const variants = [s({}), s({ clara: 1, aviso: 1, sospecha: 1, pol: 1, latencia: 1 }), s({ pin: 1, truco: 1, polsabe: 1, perdon: 1, elena: 1 })];
       const seen = new Set<string>();
       const todo = [ch.start];
       const fxs: (Fx | undefined)[] = [];
@@ -87,6 +88,7 @@ describe('guion', () => {
         if ('next' in n && n.next) for (const v of variants) todo.push(typeof n.next === 'string' ? n.next : n.next(v));
       }
       expect(Object.keys(ch.nodes).filter((k) => !seen.has(k))).toEqual([]);
+      for (const v of variants) expect(ch.recap(v).length).toBeGreaterThan(1);
       for (const id of fxs.flatMap((f) => f?.learn ?? [])) expect(SKILLS[id], id).toBeDefined();
     }
   });
@@ -101,6 +103,60 @@ describe('guion', () => {
       expect(g.p.skills).toEqual(expect.arrayContaining(['h_sobrecarga', 'h_bioelectrica', 'h_lectura', 'h_conduccion']));
       expect(storyOf(g).points).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('capítulo 2', () => {
+  it('acaba igual en lo importante y parte de cómo acabó el 1', () => {
+    for (const pick of [0, 1]) {
+      const one = story();
+      run(one, pick, winNow);
+      const from = structuredClone({ player: one.p, story: storyOf(one) });
+      const g = second('normal', 5, from);
+      expect(g.p.level).toBe(5);
+      expect(g.p.stats).toEqual(one.p.stats);
+      expect(storyOf(g)).toMatchObject({ sync: from.story.sync, flags: from.story.flags, points: from.story.points, seen: [], losses: 0 });
+      run(g, pick, winNow);
+      expect(storyOf(g).done).toBe(true);
+      expect(g.p.level).toBe(8);
+      expect(g.p.skills).toContain('h_paso');
+      expect(g.p.equipment.arma!.name).toBe('Dagas de tungsteno y cobre');
+      // Empezar el 2 no toca el final guardado del 1.
+      expect(from.player.level).toBe(5);
+    }
+  });
+
+  it('sin haber jugado el 1 se empieza con un cazador preparado', () => {
+    const g = second();
+    expect(g.p.level).toBe(5);
+    expect(storyOf(g).sync).toBeCloseTo(8.2, 1);
+    expect(storyOf(g).points).toBeGreaterThan(0);
+    expect(g.p.skills).toContain('h_conduccion');
+  });
+
+  it('el nombre y el aspecto elegidos valen en combate y en los diálogos', () => {
+    const look = { ...CAST.adri.look, hairColor: '#e0405a' };
+    const g = newStory('cap1', 'normal', defaultMeta(), { hero: { name: 'Vera', portrait: 3, look } });
+    expect(g.p).toMatchObject({ name: 'Vera', portrait: 3, look });
+    expect(say(g, '{yo} · {formal} · {sync}')).toBe('Vera · Vera · 0,0');
+    goTo(g, 'pelea1');
+    beginFight(g);
+    expect(g.run.combat!.allies[0].name).toBe('Vera');
+    expect(say(story(), '{yo}/{formal}')).toBe('Adri/Adrián');
+  });
+
+  it('la coraza del Soberano frena el daño hasta romperle la guardia', () => {
+    const hit = (broken: number) => {
+      const g = second('normal', 9);
+      goTo(g, 'soberano2');
+      beginFight(g);
+      const e = g.run.combat!.enemies[0];
+      if (broken) { e.guard = 0; e.broken = 1; }
+      const hp = e.hp;
+      playerAct(g, { type: 'skill', id: 'atacar', target: e.uid } as Parameters<typeof playerAct>[1]);
+      return hp - e.hp;
+    };
+    expect(hit(1)).toBeGreaterThan(hit(0));
   });
 });
 
@@ -140,8 +196,8 @@ describe('combates', () => {
   });
 
   it('el capítulo se puede terminar jugando', () => {
-    for (const d of ['normal', 'historia'] as const) for (let seed = 1; seed <= 10; seed++) {
-      const g = story(d, seed);
+    for (const make of [story, second]) for (const d of ['normal', 'historia'] as const) for (let seed = 1; seed <= 10; seed++) {
+      const g = make(d, seed);
       run(g, seed % 2);
       expect(storyOf(g).done, `${d} ${seed}`).toBe(true);
     }
@@ -182,19 +238,24 @@ describe('guardado y pantallas', () => {
 
   it('se dibujan todas las escenas y al acabar queda el capítulo completado', () => {
     const app = newApp();
+    for (const ch of CHAPTERS) {
     app.go('story');
+    [...app.root.querySelectorAll('button')].filter((b) => /Empezar|Repetir/.test(b.textContent ?? ''))[ch.n - 1].click();
+    expect(app.root.textContent).toContain('Tu cazador');
     button(app, 'Empezar').click();
-    for (const id of Object.keys(CHAPTERS[0].nodes)) {
+    expect(app.g!.run.story!.chapter).toBe(ch.id);
+    for (const id of Object.keys(ch.nodes)) {
       app.act((g) => { g.run.combat = null; goTo(g, id); });
       expect(app.root.querySelector('main.story'), id).toBeTruthy();
-      expect(app.root.textContent, id).not.toContain('undefined');
+      expect(app.root.textContent, id).not.toMatch(/undefined|[{}]/);
       if (nodeOf(app.g!).t === 'fight') {
         button(app, 'Luchar').click();
         expect(app.root.querySelectorAll('.unit.enemy .drawn'), id).toHaveLength(app.g!.run.combat!.enemies.length);
       }
     }
-    expect(peek().story!.ends.cap1.player.level).toBe(5);
+    expect(peek().story!.ends[ch.id].story.done).toBeTruthy();
     button(app, 'Volver a los capítulos').click();
+    }
     expect(app.root.textContent).toContain('Completado');
     expect(app.meta.runsFinished).toBe(0);
   });

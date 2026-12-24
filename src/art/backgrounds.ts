@@ -30,6 +30,17 @@ const THEME_BG: Record<string, BgDef> = {
   h_roja: { kind: 'cave', sky: '#1c060c', wall: '#4e1a26', floor: '#5a2430', accent: '#a86bff' },
   h_agua: { kind: 'lake', sky: '#1a0812', wall: '#4a2038', floor: '#3a2a4a', accent: '#b98aff' },
   h_forja: { kind: 'castle', sky: '#1a0a0c', wall: '#4a3438', floor: '#503a3c', accent: '#a86bff' },
+  h_bar: { kind: 'city', sky: '#1a120c', wall: '#4a3420', floor: '#4a3a2a', accent: '#ffc46a' },
+  h_casa: { kind: 'city', sky: '#1a1614', wall: '#4a4238', floor: '#5a4a3a', accent: '#ffd08a' },
+  h_cuarto: { kind: 'city', sky: '#1a2030', wall: '#3a4258', floor: '#4a4a58', accent: '#8ad0ff' },
+  h_taller: { kind: 'castle', sky: '#140e0a', wall: '#4a3828', floor: '#4a3e34', accent: '#ff8a3a' },
+  h_callejon: { kind: 'city', sky: '#0a0c14', wall: '#2a2a34', floor: '#30343e', accent: '#ffb45a' },
+  h_delegacion: { kind: 'city', sky: '#1a2230', wall: '#4a5668', floor: '#5a6474', accent: '#8ad0ff' },
+  h_metro: { kind: 'city', sky: '#120a1c', wall: '#33264a', floor: '#3a3248', accent: '#a86bff' },
+  h_garaje: { kind: 'city', sky: '#0e1218', wall: '#333a44', floor: '#3e444e', accent: '#ffd84a' },
+  h_poligono: { kind: 'city', sky: '#1a1e30', wall: '#3a3e4a', floor: '#444852', accent: '#ffb45a' },
+  h_sal: { kind: 'tundra', sky: '#6a6480', wall: '#b8b0c8', floor: '#c8c4d4', accent: '#c8a0ff' },
+  h_playa: { kind: 'lake', sky: '#4a6a8a', wall: '#3a6a8a', floor: '#b09a70', accent: '#ffe0a0' },
 };
 
 const ARENA: BgDef = { kind: 'arena', sky: '#0e1830', wall: '#24345a', floor: '#3a4a6a', accent: '#5ad0ff' };

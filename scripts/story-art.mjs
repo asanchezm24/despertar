@@ -94,11 +94,14 @@ async function scenes(id, c) {
   const src = `art/raw/fondos/${id}.jpeg`;
   if (!existsSync(src)) { console.warn(`${id}: falta ${src}`); return; }
   const m = await sharp(src).metadata();
-  const g = c.gap ?? 14;
+  const g = c.gap ?? 8;
   const cw = m.width >> 1, ch = m.height >> 1;
   for (let k = 0; k < c.ids.length; k++) {
     if (!c.ids[k]) continue;
-    const out = await sharp(src).extract({ left: (k % 2) * cw + g, top: (k >> 1) * ch + g, width: cw - 2 * g, height: ch - 2 * g })
+    // El marco blanco que deja Gemini varía: se recorta todo lo blanco del borde y un poco más.
+    const cell = await sharp(src).extract({ left: (k % 2) * cw, top: (k >> 1) * ch, width: cw, height: ch }).png().toBuffer();
+    const { data, info } = await sharp(cell).trim({ background: '#fff', threshold: 40 }).png().toBuffer({ resolveWithObject: true });
+    const out = await sharp(data).extract({ left: g, top: g, width: info.width - 2 * g, height: info.height - 2 * g })
       .resize({ width: 960 }).webp({ quality: 78 }).toFile(`${OUT}/bg/${c.ids[k]}.webp`);
     console.log(`${c.ids[k]}: ${out.width}×${out.height} · ${Math.round(out.size / 1024)} KB`);
   }
@@ -106,6 +109,14 @@ async function scenes(id, c) {
 
 for (const [id, c] of Object.entries(cfg.retratos)) if (wants(id)) await portrait(id, c);
 for (const [id, c] of Object.entries(cfg.fondos)) if (wants(id)) await scenes(id, c);
+
+// Icono cuadrado del protagonista para la cuadrícula de retratos.
+if (wants('adri') && existsSync(`${OUT}/adri-0.webp`)) {
+  const { width } = await sharp(`${OUT}/adri-0.webp`).metadata();
+  const side = 190, bg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><defs><radialGradient id="g" cy="0.35"><stop offset="0" stop-color="#3a3f86"/><stop offset="1" stop-color="#0b1026"/></radialGradient></defs><rect width="256" height="256" fill="url(#g)"/></svg>');
+  const head = await sharp(`${OUT}/adri-0.webp`).extract({ left: Math.min(width - side, Math.round(width * 0.24)), top: 0, width: side, height: side - 8 }).resize({ width: 248 }).png().toBuffer();
+  await sharp(bg).composite([{ input: head, gravity: 'south' }]).webp({ quality: 86 }).toFile('public/assets/cazadores/adri.webp');
+}
 
 // Lista para el juego (lo que no esté sale con el sprite o el fondo dibujado por código).
 const faces = {}, bgs = [];

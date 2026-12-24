@@ -1733,5 +1733,257 @@
         "ms": null
       }
     }
+  },
+  "h_sabueso": {
+    "w": 207,
+    "h": 118,
+    "ax": 117,
+    "faces": "left",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_segador": {
+    "w": 171,
+    "h": 129,
+    "ax": 94,
+    "faces": "left",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_acechador": {
+    "w": 155,
+    "h": 116,
+    "ax": 89,
+    "faces": "left",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_rastreador": {
+    "w": 221,
+    "h": 113,
+    "ax": 110,
+    "faces": "left",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_centinela": {
+    "w": 134,
+    "h": 136,
+    "ax": 85,
+    "faces": "left",
+    "scale": 1.4,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_marc": {
+    "w": 135,
+    "h": 121,
+    "ax": 34,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_clara": {
+    "w": 117,
+    "h": 130,
+    "ax": 45,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_sonia": {
+    "w": 151,
+    "h": 121,
+    "ax": 41,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_laurent": {
+    "w": 155,
+    "h": 121,
+    "ax": 56,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_flaco": {
+    "w": 127,
+    "h": 121,
+    "ax": 30,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_armario": {
+    "w": 129,
+    "h": 119,
+    "ax": 32,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
+  },
+  "h_nuria": {
+    "w": 145,
+    "h": 123,
+    "ax": 29,
+    "faces": "right",
+    "scale": 1,
+    "anims": {
+      "idle": {
+        "n": 4,
+        "ms": null
+      },
+      "attack": {
+        "n": 6,
+        "ms": null
+      },
+      "hit": {
+        "n": 3,
+        "ms": null
+      }
+    }
   }
 }

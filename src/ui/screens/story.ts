@@ -1,11 +1,14 @@
 // Modo historia: lista de capítulos, diálogos, descansos, reparto de puntos y cierre.
 import { h } from '../dom';
-import { btn, panel } from '../components';
+import { btn, panel, playerPortrait } from '../components';
 import { hunterSprite } from '../pixel-art';
-import { battleBackgroundPng } from '../../art/backgrounds';
-import { CHAPTERS, POINTS_PER_LEVEL, advance, beginFight, chapterOf, choose, leave, linesOf, nodeOf, spendPoint, storyOf, visit } from '../../story/engine';
-import { CAST, cast, type CastId } from '../../story/cast';
-import type { Line } from '../../story/types';
+import { drawnBox, hasDrawn, hunterBox } from '../../art/drawn-sprites';
+import { faceUrl, storyBackground } from '../../art/story-art';
+import { CHAPTERS, POINTS_PER_LEVEL, advance, beginFight, chapterOf, choose, defaultHero, leave, linesOf, nodeOf, say, spendPoint, storyOf, visit, type Hero } from '../../story/engine';
+import { cast, type CastId } from '../../story/cast';
+import type { Chapter, Line } from '../../story/types';
+import { ADRI_PORTRAIT } from '../../data/art';
+import { identityPanels } from './creation';
 import { STAT_NAMES } from '../../core/player';
 import { STAT_KEYS, type StoryState } from '../../core/types';
 import type { Game } from '../../core/game';
@@ -20,18 +23,43 @@ const DIFF: Record<StoryState['diff'], { name: string; hint: string }> = {
 };
 
 let diff: StoryState['diff'] = 'normal';
+/** Capítulo elegido y protagonista en preparación (pantalla «Tu cazador»). */
+let setup: { chapter: Chapter; hero: Hero } | null = null;
+
+/** Lo último que eligió el jugador: el final del capítulo anterior, o la partida a medias. */
+function lastHero(app: App, c: Chapter): Hero {
+  const p = (c.after ? app.ends[c.after]?.player : undefined) ?? app.ends[c.id]?.player ?? app.tale?.p;
+  return p?.look ? { name: p.name, portrait: p.portrait, look: { ...p.look } } : defaultHero();
+}
+
+function heroScreen(app: App): HTMLElement {
+  const { chapter, hero } = setup!;
+  const from = chapter.after ? app.ends[chapter.after] : undefined;
+  return h('main', { class: 'screen screen-top' },
+    h('div', { class: 'overlay-head' }, h('h1', {}, 'Tu cazador'), btn('✕', () => { setup = null; app.render(); }, { variant: 'ghost' })),
+    h('p', { class: 'note' }, 'El protagonista se llama Adri, pero puedes ponerle tu nombre y tu aspecto. Los diálogos lo tendrán en cuenta.'),
+    chapter.after ? h('p', { class: 'note' }, from
+      ? `Continúas donde acabó el capítulo ${chapter.n - 1}: nivel ${from.player.level}, sincronización ${pct(from.story.sync)} y tus decisiones.`
+      : `No has terminado el capítulo ${chapter.n - 1}: empezarás con un cazador ya preparado, sin tus decisiones.`) : null,
+    ...identityPanels(hero, () => app.render(), [ADRI_PORTRAIT]),
+    h('div', { class: 'row' },
+      btn('Como en la historia', () => { Object.assign(hero, defaultHero()); sfx.click(); app.render(); }, { variant: 'ghost', hint: 'Adri, tal cual' }),
+      btn('Empezar', () => { setup = null; sfx.select(); app.startStory(chapter.id, diff, hero); }, { hint: `Capítulo ${chapter.n}` })));
+}
 
 export function chaptersScreen(app: App): HTMLElement {
+  if (setup) return heroScreen(app);
   const cur = app.tale?.run.story;
   const open = cur && !cur.done ? cur : null;
-  const start = (id: string) => {
+  const start = (c: Chapter) => {
     if (open && !confirm('Perderás el avance del capítulo a medias. ¿Empezar de nuevo?')) return;
     sfx.select();
-    app.startStory(id, diff);
+    setup = { chapter: c, hero: lastHero(app, c) };
+    app.render();
   };
   return h('main', { class: 'screen screen-top' },
     h('div', { class: 'overlay-head' }, h('h1', {}, '📖 Historia'), btn('✕', () => app.go('title'), { variant: 'ghost' })),
-    h('p', { class: 'note' }, 'La historia de Adri, capítulo a capítulo. Es independiente de tu partida normal, y perder un combate solo te hace repetirlo.'),
+    h('p', { class: 'note' }, 'Una historia en Barcelona, capítulo a capítulo. Es independiente de tu partida normal, y perder un combate solo te hace repetirlo.'),
     open ? panel('A medias',
       h('p', {}, `Capítulo ${chapterOf(open).n} · ${chapterOf(open).title}`),
       btn('Continuar', () => { sfx.select(); app.enterStory(); }, { hint: DIFF[open.diff].name })) : null,
@@ -44,7 +72,7 @@ export function chaptersScreen(app: App): HTMLElement {
         h('p', {}, h('strong', {}, c.title)),
         h('p', { class: 'note' }, c.desc),
         end ? h('p', { class: 'note' }, `✓ Completado · nivel ${end.player.level} · sincronización ${pct(end.story.sync)}`) : null,
-        btn(end ? 'Repetir' : 'Empezar', () => start(c.id), { variant: open || end ? 'ghost' : 'primary' }));
+        btn(end ? 'Repetir' : 'Empezar', () => start(c), { variant: open || end ? 'ghost' : 'primary' }));
     }),
     h('p', { class: 'note center' }, 'Más capítulos en camino.'),
   );
@@ -59,19 +87,50 @@ function head(app: App, g: Game): HTMLElement {
 }
 
 function backdrop(s: StoryState, ...children: (Node | null)[]): HTMLElement {
-  return h('div', { class: 'story-stage' }, h('img', { class: 'story-bg', src: battleBackgroundPng(s.bg), alt: '', draggable: 'false' }), ...children);
+  return h('div', { class: 'story-stage' }, storyBackground(s.bg, 'story-bg'), ...children);
 }
 
-function figure(id: CastId, quiet: boolean): HTMLElement {
-  return h('div', { class: `story-fig${id === 'adri' ? ' left' : ''}${quiet ? ' quiet' : ''}` }, hunterSprite(cast(id).look, 7, 'idle'));
+/** Quién habla, a media figura. El protagonista va a la izquierda; los demás, a la derecha. */
+function figure(g: Game, id: CastId, mood: number, quiet: boolean): HTMLElement {
+  const hero = id === 'adri';
+  const cls = `story-fig${hero ? ' left' : ''}${quiet ? ' quiet' : ''}`;
+  if (hero && g.p.portrait !== ADRI_PORTRAIT) return h('div', { class: `${cls} card` }, playerPortrait(g.p.portrait, 132));
+  const src = faceUrl(id, mood);
+  if (src) return h('div', { class: `${cls} face` }, h('img', { src, alt: '', draggable: 'false' }));
+  return h('div', { class: cls }, hunterSprite(hero ? g.p.look ?? cast(id).look : cast(id).look, 7, 'idle'));
 }
 
-function lineEl(l: Line, old: boolean): HTMLElement {
+/** Figura pequeña de cuerpo entero (grupo antes de un combate y en los descansos). */
+function standing(g: Game, id: CastId): HTMLElement {
+  const c = cast(id);
+  if (id !== 'adri' && c.sprite && hasDrawn(c.sprite)) return h('div', { class: 'poses' }, drawnBox(c.sprite, 'right')!);
+  const look = id === 'adri' ? g.p.look ?? c.look : c.look;
+  const cls = c.fighter?.cls;
+  const weapon = id === 'adri' ? g.p.equipment.arma?.baseId : cls === 'mago' || cls === 'sanador' ? 'baculo' : undefined;
+  const box = hunterBox(look, weapon);
+  return box ? h('div', { class: 'poses' }, box) : hunterSprite(look, 4, 'idle');
+}
+
+const party = (g: Game, ids: CastId[]) => {
+  // La gente de casa no va en guardia: se dibuja a media figura.
+  const home = ids.filter((id) => id !== 'adri' && !cast(id).fighter);
+  if (home.length) return h('div', { class: 'story-party home' }, ...home.map((id) => h('img', { src: faceUrl(id) ?? '', alt: cast(id).name, draggable: 'false' })));
+  return h('div', { class: `story-party${ids.length > 3 ? ' many' : ''}` }, ...ids.map((id) => standing(g, id)));
+};
+
+/** Carga por adelantado los retratos de la escena para que no parpadeen al cambiar de línea. */
+function preload(lines: Line[]): void {
+  const urls = new Set(lines.flatMap((l) => (l.who && l.who !== 'sis' ? [faceUrl(l.who, l.m)] : [])));
+  for (const u of urls) if (u) new Image().src = u;
+}
+
+function lineEl(g: Game, l: Line, old: boolean): HTMLElement {
+  const text = say(g, l.text);
   const cls = `story-line${old ? ' old' : ''}`;
-  if (l.who === 'sis') return h('div', { class: `${cls} sis` }, ...l.text.split('\n').map((t) => h('div', {}, t)));
-  if (!l.who) return h('p', { class: `${cls} narr` }, l.text);
+  if (l.who === 'sis') return h('div', { class: `${cls} sis` }, ...text.split('\n').map((t) => h('div', {}, t)));
+  if (!l.who) return h('p', { class: `${cls} narr` }, text);
   const c = cast(l.who);
-  return h('p', { class: cls }, h('strong', { style: `color:${c.color}` }, c.name), h('span', {}, `—${l.text}`));
+  return h('p', { class: cls }, h('strong', { style: `color:${c.color}` }, l.who === 'adri' ? g.p.name : c.name), h('span', {}, `—${text}`));
 }
 
 export function storyScreen(app: App, g: Game): HTMLElement {
@@ -84,8 +143,9 @@ export function storyScreen(app: App, g: Game): HTMLElement {
       const l = lines[i];
       const end = i >= lines.length - 1;
       // El último que ha hablado sigue en escena (apagado) mientras narra el texto o la consola.
-      const talker = lines.slice(0, i + 1).reverse().find((x) => x.who && x.who !== 'sis')?.who;
-      const who = talker && talker !== 'sis' ? talker : null;
+      const last = lines.slice(0, i + 1).reverse().find((x) => x.who && x.who !== 'sis');
+      const who = last?.who && last.who !== 'sis' ? last.who : null;
+      if (i === 0) preload(lines);
       const next = () => {
         if (end && n.choices) return;
         sfx.click();
@@ -93,12 +153,12 @@ export function storyScreen(app: App, g: Game): HTMLElement {
       };
       return h('main', { class: 'screen story' },
         head(app, g),
-        backdrop(s, who ? figure(who, l.who !== who) : null),
+        backdrop(s, who ? figure(g, who, last?.m ?? 0, l.who !== who) : null),
         h('div', { class: 'story-box', onclick: next },
-          ...lines.slice(Math.max(0, i - 2), i).map((x) => lineEl(x, true)),
-          h('div', { 'aria-live': 'polite' }, lineEl(l, false))),
+          ...lines.slice(Math.max(0, i - 2), i).map((x) => lineEl(g, x, true)),
+          h('div', { 'aria-live': 'polite' }, lineEl(g, l, false))),
         end && n.choices
-          ? h('div', { class: 'story-choices' }, ...n.choices.map((c) => btn(c.label, () => { sfx.select(); haptic('light'); app.act((gg) => choose(gg, c)); }, { hint: c.hint })))
+          ? h('div', { class: 'story-choices' }, ...n.choices.map((c) => btn(say(g, c.label), () => { sfx.select(); haptic('light'); app.act((gg) => choose(gg, c)); }, { hint: c.hint && say(g, c.hint) })))
           : h('div', { class: 'story-nav' },
             btn('Continuar', next),
             btn('⏩', () => { sfx.click(); app.act((gg) => advance(gg, true)); }, { variant: 'ghost', hint: 'Saltar escena' })));
@@ -108,11 +168,11 @@ export function storyScreen(app: App, g: Game): HTMLElement {
       const retry = s.tries > 0;
       return h('main', { class: 'screen story' },
         head(app, g),
-        backdrop(s, h('div', { class: 'story-party' }, ...(['adri', ...allies] as CastId[]).map((id) => hunterSprite(cast(id).look, 4, 'idle')))),
+        backdrop(s, party(g, ['adri', ...allies])),
         panel(retry ? 'Has caído' : 'Combate',
           h('p', {}, h('strong', {}, n.title)),
-          h('p', { class: 'note' }, retry ? 'El combate vuelve a empezar tal y como llegaste.' : allies.length ? `Contigo: ${allies.map((id) => CAST[id].name).join(' y ')}.` : 'Estás solo.'),
-          h('p', { class: 'note' }, `💡 ${n.tip}`)),
+          h('p', { class: 'note' }, retry ? 'El combate vuelve a empezar tal y como llegaste.' : allies.length ? `Contigo: ${allies.map((id) => cast(id).name).join(', ').replace(/, ([^,]*)$/, ' y $1')}.` : 'Estás solo.'),
+          h('p', { class: 'note' }, `💡 ${say(g, n.tip)}`)),
         btn(retry ? 'Repetir combate' : 'Luchar', () => { sfx.select(); haptic('medium'); app.act((gg) => beginFight(gg)); }),
         retry && s.diff === 'normal'
           ? btn('Pasar a dificultad Historia', () => { sfx.click(); app.act((gg) => { storyOf(gg).diff = 'historia'; }); }, { variant: 'ghost', hint: 'Enemigos más débiles' })
@@ -122,13 +182,13 @@ export function storyScreen(app: App, g: Game): HTMLElement {
     case 'stats':
       return h('main', { class: 'screen story' },
         head(app, g),
-        pointsPanel(app, g, n.text),
+        pointsPanel(app, g, say(g, n.text)),
         btn(s.points ? 'Guardar el resto y seguir' : 'Continuar', () => { sfx.select(); app.act((gg) => leave(gg)); }, { variant: s.points ? 'ghost' : 'primary' }));
     case 'rest':
       return h('main', { class: 'screen screen-top story' },
         head(app, g),
-        backdrop(s, h('div', { class: 'story-party' }, ...(['adri', 'pol', 'nuria', 'clara'] as CastId[]).map((id) => hunterSprite(cast(id).look, 4, 'idle')))),
-        h('p', {}, n.text),
+        backdrop(s, party(g, ['adri', ...(n.party ?? [])])),
+        h('p', {}, say(g, n.text)),
         h('div', { class: 'story-choices' }, ...n.topics.map((t) => btn(s.seen.includes(t.to) ? `✓ ${t.label}` : t.label,
           () => { sfx.select(); app.act((gg) => visit(gg, t.to)); }, { variant: s.seen.includes(t.to) ? 'ghost' : 'primary', hint: s.seen.includes(t.to) ? 'Ya habéis hablado' : t.hint, disabled: s.seen.includes(t.to) }))),
         s.points ? pointsPanel(app, g, `${POINTS_PER_LEVEL} puntos por nivel. Lo que no repartas se guarda.`) : null,
@@ -137,14 +197,12 @@ export function storyScreen(app: App, g: Game): HTMLElement {
     case 'end':
       return h('main', { class: 'screen story' },
         h('h1', { class: 'story-end-title' }, 'FIN DEL CAPÍTULO ' + chapterOf(s).n),
-        ...n.text.map((t) => h('p', { class: 'center' }, t)),
-        panel('Cómo ha quedado Adri',
+        ...n.text.map((t) => h('p', { class: 'center' }, say(g, t))),
+        panel(`Cómo ha quedado ${g.p.name}`,
           h('ul', { class: 'summary' },
             h('li', {}, `Nivel ${g.p.level} · sincronización ${pct(s.sync)}`),
             s.points ? h('li', {}, `${s.points} puntos guardados para el próximo capítulo`) : null,
-            h('li', {}, s.flags.clara ? 'Cubriste a Clara: te debe una.' : 'Dejaste a Clara sola y no se le ha olvidado.'),
-            h('li', {}, s.flags.aviso ? 'Avisaste al grupo: Marc confía en ti.' : 'Callaste lo del núcleo: Laurent sabe que ocultas algo.'),
-            h('li', {}, s.flags.pol ? 'Pol sabe que te ha pasado algo raro, y no va a presionarte.' : 'Pol sabe que mientes fatal.'),
+            ...chapterOf(s).recap(s).map((t) => h('li', {}, say(g, t))),
             h('li', {}, s.losses ? `Combates repetidos: ${s.losses}` : 'Sin repetir ningún combate'))),
         btn('Volver a los capítulos', () => { sfx.select(); app.leaveStory(); }));
   }
